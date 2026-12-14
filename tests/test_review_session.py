@@ -45,8 +45,8 @@ def result_for(export):
 class ReviewSessionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
-        self.ws = Workspace.initialize(self.root, empty_registry())
+        self.ws = Workspace.initialize(Path(self.temp.name), empty_registry())
+        self.root = self.ws.root
         self.path = self.ws.registry
         self.store = ReviewStore(self.ws)
 
