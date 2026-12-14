@@ -4,7 +4,7 @@ Please keep possible security issues out of public issues, pull requests and dis
 
 ## Quota Karma
 
-This development checkout has no verified private reporting channel yet. If the project's GitHub **Security** tab offers **Report a vulnerability**, use that private form. If it is unavailable, keep the details private. You may ask the maintainer where to send a private report without describing the issue.
+Use GitHub's [private reporting form](https://github.com/shihchengwei-lab/quota-karma/security/advisories/new) or select **Security → Report a vulnerability** in the repository. Include the affected version, the behavior you observed and a minimal example using synthetic data. If you cannot access the form, keep the details private.
 
 Exclude account credentials, private review records and third-party materials from correspondence.
 

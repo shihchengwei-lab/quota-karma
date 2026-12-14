@@ -7,7 +7,7 @@
 | Environment | Verified on December 14, 2026 |
 | --- | --- |
 | Windows | Fresh checkout in a path with spaces and non-ASCII characters, repeated setup, startup, live arc9 review and Docker replay through WSL. |
-| Ubuntu under WSL | Fresh checkout and separate workspace, repeated setup, startup and Docker replay. The test used the existing Windows GitHub CLI and arc9 files with temporary command and model settings. Codex reported a signed-in account but could not refresh the login during the one authorized review. Live review remains unverified. |
+| Ubuntu under WSL | A fresh checkout passed repeated setup, startup and Docker replay. Quota Karma and arc9 ran under Ubuntu with the Windows GitHub CLI and Windows Codex 0.177.4. The live review returned the expected results and the saved case passed validation. The native Linux CLI could not access the requested models with the test account. |
 | macOS | Automated tests only. No hands-on installation or live review. |
 
 [Six jobs](https://github.com/shihchengwei-lab/quota-karma/actions/runs/49188905560) each passed 109 offline tests on Windows, Ubuntu and macOS with Python 3.11 and 3.12. The tests simulate model calls and public delivery. A successful setup check cannot guarantee that the next model call will succeed.

@@ -58,7 +58,7 @@ Follow each project's AI and contribution rules, including restrictions on draft
 - The setup check makes no model call. A review uses your Codex quota. You approve an arc9 call limit for one PR. A timed-out attempt counts. The limit does not cap total Codex usage.
 - The default arc9 deadline is 15 minutes per attempt. You can request a different deadline. There is no automatic retry.
 - Building and testing a project can consume bandwidth, disk space, CPU and memory. Check the estimate before a large download or build.
-- Windows, Ubuntu and macOS passed the offline tests. Live arc9 review was verified on Windows. See the [platform checks and limitations](docs/release.md) before setting up on another system.
+- Windows, Ubuntu and macOS passed the offline tests. Live arc9 reviews passed on Windows and in Ubuntu under WSL using Windows Codex. See [platform checks and limitations](docs/release.md).
 
 ## Make It Yours
 

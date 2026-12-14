@@ -80,6 +80,7 @@ A release lookup is due seven days after installation, activation or the most re
 | Symptom | Next step |
 | --- | --- |
 | Tool or account unavailable | Follow the named action in the check result. Retry `doctor`. Only working CLIs get a sign-in check. Never sign in for the user. |
+| Codex reports a signed-in account but a review fails | For a login refresh error, sign in again in the same environment. For a model access error, check the models available to that account. Ask before switching models. The failed attempt counts toward the approved limit. |
 | WSL finds a Windows CLI that fails to start | Check the executable and its dependencies in the OS running Python. The Windows Docker fallback does not supply Linux versions of Codex, GitHub CLI or arc9. |
 | WSL finds only `gh.exe` or reports missing arc9 settings | Run the check in the shell you use for reviews. The tools invoke `gh` by name. Use `--arc9` for a trusted skill outside the default directory. The runner reads the explicit top-level `model` from the active Codex configuration in that shell. Ask before changing it. |
 | Different core or nonempty directory | Locate the existing workspace's active core or choose a separate empty directory. Never adopt an unknown ledger. |
