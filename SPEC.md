@@ -1,6 +1,6 @@
 # Quota Karma · Product specification
 
-**Quota Karma v0.1.0 · Updated December 14, 2026**
+**Quota Karma v0.1.0 · Updated December 15, 2026**
 
 Quota Karma helps an external contributor use spare AI capacity to review one open-source pull request (PR) with Codex. The contributor should be able to start from a repository link, ask for a useful review in their own language and decide what, if anything, to send. The scarce resource is the maintainer's attention.
 
@@ -14,6 +14,7 @@ Quota Karma helps an external contributor use spare AI capacity to review one op
 | Contributions to this repository | [Contribution policy](CONTRIBUTING.md) |
 | Historical results and reporting rules | [Statistics](docs/statistics.md) |
 | Required checks and five-review trial | [Release checklist](docs/release.md) |
+| Plans beyond v0.1.0 | [Contribution Mode](#contribution-mode-planned) |
 
 ## Scope
 
@@ -54,7 +55,7 @@ The user then opens the **private workspace** in Codex. No script names, configu
 
 - Review open, non-draft PRs only. Reject merged or closed PRs, including directly supplied ones.
 - Require a GitHub author association of `CONTRIBUTOR`, `COLLABORATOR`, `MEMBER` or `OWNER`. Skip first-timer, first-time contributor, unaffiliated and unknown associations. This is a selection rule. Always isolate execution regardless of author.
-- Read the target's current contribution and AI rules, review guidance, relevant templates, PR-specific instructions and official security reporting policy. Distinguish private analysis from public participation. Record sources privately. If rules cannot be checked, defer. If checked and silent, record that. Skip prohibited or incompatible activity.
+- Read the target's current contribution and AI rules, review guidance, relevant templates, PR-specific instructions and official security reporting policy. Check private analysis, drafting a public comment, posting it and replying to reviewers separately. If a project requires personal authorship, editing or verification, confirm the reviewer can meet that requirement before recommending the activity. Approval alone cannot fulfill it. Record sources privately. If rules cannot be checked, defer. If checked and silent, record that. Skip prohibited or incompatible activity.
 - Check existing work, isolate third-party execution, stop public handling of security concerns and require explicit human approval of each final message. No preference can waive these obligations.
 
 ### Defaults and overrides
@@ -67,9 +68,11 @@ Use the following defaults unless the user supplies a preference in plain langua
 | Existing substantive review by another person | Skip. Bot checks and the author's own review do not count. | Allow a second opinion. Still check each finding for duplicates. |
 | Waiting for project replies | Pause at 3 distinct PRs awaiting an author or maintainer in the same repository. Work waiting on us does not count. | Warn at the limit |
 | Author diversity | Prefer someone not reviewed recently | Ignore |
-| Project activity and reach | Favor active projects. No minimum adoption, star count or external-use evidence. | Ignore ranking |
+| Project activity and reach | Favor repositories where maintainers recently reviewed or merged outside contributions. No minimum adoption, star count or external-use evidence. | Ignore ranking |
 | Candidate count | Stop at the first suitable PR | Use the supplied PR |
 | Scope | Favor a behavior change that can be checked | Use the requested focus |
+
+Judge activity in the target repository. Look for a recent human response to a comparable external PR and check whether similar submissions sit unanswered. A busy parent organization, automated updates or a high star count alone tell us little about who will read the review. Respect project limits on posting frequency and avoid sending several messages about the same problem.
 
 For discovery, prioritize the user's interests, unmet review need, clear behavior, feasibility in the current environment, then variety across projects and authors. Users can set languages, domains, inclusions, exclusions, stars, project size, change type, tooling, candidate count and ordering. Comparing candidates never authorizes reviewing several PRs.
 
@@ -91,6 +94,8 @@ The tool must enforce the approved ceiling across retries and restarts. If the m
 | Language model | Interpret contracts, judge real usage, compare prior discussion, attribute defects, assess actual costs and filter out findings unlikely to help. |
 | Human | Approve review scope and cost, weigh the evidence and community context, accept responsibility and approve or decline each exact outgoing message. |
 
+Before asking for approval to post, explain the claim, its evidence and its limits in the reviewer's language. The reviewer must be able to explain what they send and answer questions about it. If something is unclear, offer a concrete example or invite the reviewer to restate it. Correct misunderstandings before proceeding. No quiz is required.
+
 Keep semantic judgment with the model. Do not recreate the removed matrix through severity fields, a fixed taxonomy, predeclared acceptance lists or a second model acting as an arbiter.
 
 ### Independent review and verification
@@ -101,6 +106,8 @@ Keep semantic judgment with the model. Do not recreate the removed matrix throug
 4. Establish the expected behavior from the contract or independently checkable evidence. Verify the actual result and how supported use produces the **complete** trigger. Compare the same input against the baseline when needed. A difference alone does not identify which result is correct.
 5. Decide whether the PR introduced the problem or explicitly promised to fix it. A baseline failure can still fall within that promise. Merely passing through changed code does not establish responsibility.
 6. Look for evidence that would disprove or narrow the claim. Explain what users actually experience. Prefer the least expensive check that can change the decision. Keep unresolved claims private.
+
+Check whether the test itself could explain a surprising result. For example, evenly spaced request IDs can all land in the same sampling bucket. Vary the IDs across buckets and compare with a known setting before claiming that a sampling rate is wrong.
 
 ### Filtering for usefulness
 
@@ -127,3 +134,34 @@ The release README opens with the banner and the cost of maintainer attention. I
 Include a copyable Codex setup request, a short review-flow diagram, natural-language examples and an explicit warning about AI exaggerating impact. Link to setup and troubleshooting, selection strategies, statistics, architecture and contribution guidance. Explain the role of [arc9](https://github.com/shihchengwei-lab/arc-9) as an independent required dependency.
 
 Keep detailed operational instructions in the core workflow documents. Reflect the [contribution policy](CONTRIBUTING.md) in the repository's agent instructions and GitHub issue and PR templates. Publish a verified private reporting route in `SECURITY.md`. Never advertise an unverified installation path, contact or platform.
+
+## Contribution Mode (planned)
+
+**Next phase only.** This proposal would let a contributor start from a maintainer's request for help and prepare one PR. It adds no commands, permissions or release requirements to v0.1.0. The five accepted PR reviews remain the release trial for review work.
+
+### Choose work the project wants
+
+Prefer a concrete, maintainer-backed request such as an issue labeled `help wanted`. By default, leave `good first issue` tasks for newcomers, even when both labels appear. Contributors looking for a first issue can opt in.
+
+Apply the same activity and policy checks used for review. Read the issue discussion, linked work and recent changes on the default branch. Check for informal claims, open PRs and fixes that already shipped. If only part of a request remains, describe exactly what is still needed. If nothing qualifies, stop or offer to return to PR review. Switching tasks requires a new decision.
+
+Before recommending an issue, check the entire proposed workflow against the project's rules and the contributor's abilities. Include public claims, research, implementation, tests, documentation, commit messages, PR descriptions, disclosure, signatures and replies. A contributor who can verify a guide may still be unable to perform a required personal code review. Skip work that depends on an obligation the contributor cannot meet.
+
+### Prepare and verify one contribution
+
+| Work | Evidence to bring to the contributor |
+| --- | --- |
+| Improve tests | Show which behavior the test protects, what unnecessary dependency or coverage gap it removes and which assertions still hold. |
+| Fix a bug | Reproduce it on a pinned baseline, explain the cause and run the same case plus regression checks against the change. |
+| Improve technical documentation | Verify the instructions or example against the relevant version. Check the rendered page and links. Separate local observations from untested environments. |
+
+1. Explain the problem, proposed change, limits and cost in plain language. Wait for the contributor to choose the work. If the project asks for a claim, obtain approval for the exact message and verify it was posted before starting.
+2. Make the agreed change and verify it in isolation. Give arc9 the proposed change, relevant context, evidence and PR draft for independent review within the approved call budget. Resolve blocking findings and recheck affected evidence before presenting the result.
+3. Show the contributor what changed, how it was verified and what remains uncertain. The contributor must understand and be able to explain what they submit, including the evidence and limitations. An arc9 verdict cannot replace that judgment or a required human review.
+4. Recheck the upstream revision, competing work and policy before submission. Obtain explicit approval for the exact changes, commit message, PR text and destination. Apply the same approval and delivery safeguards as for review comments. Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
+
+### Follow through
+
+Track test authorization, check results, requested revisions, review approval and merge separately. Say who needs to act next. For a requested revision, explain the feedback, verify the change and obtain approval before pushing or replying. Keep authored PRs separate from review statistics.
+
+Never claim issues automatically, submit in bulk or use submission counts, merge rates or quota consumption as targets. Before expanding this mode, evaluate whether contributors can handle requested changes and follow-up questions through resolution.
