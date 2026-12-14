@@ -2,11 +2,11 @@
 
 # Quota Karma
 
-Got AI quota left over, or a reset voucher about to expire? Pick an open-source project you use and help its maintainers check a pull request (PR).
-
-Quota Karma guides Codex through one review at a time. It finds a change worth checking, gets an independent review from [arc9](https://github.com/shihchengwei-lab/arc-9), then helps you reproduce the result and decide whether to comment.
-
 **Your AI quota may go unused. A maintainer's time never does.**
+
+If you have spare tokens, use them to check a change in an open-source project you use. Quota Karma guides Codex through one pull request (PR) at a time. It gets an independent review from [arc9](https://github.com/shihchengwei-lab/arc-9) and helps you test the finding against both versions of the code.
+
+You don’t have to use up your quota or leave a comment. Sometimes the most useful outcome is finding out you were wrong before anyone else has to investigate.
 
 In [shihchengwei-lab's earlier workflow](docs/statistics.md), 199 of 284 PRs (70.1%) received no public comment from the reviewer. Of the 85 that did, 64 (75.3%) had a technical finding confirmed by a fixed-version reproduction, a maintainer response or a corresponding change. These December 13, 2026 records predate Quota Karma.
 
@@ -27,6 +27,8 @@ Open the **private workspace** in Codex for everyday use. Ask it to find a PR, o
 | “I use this project every day. Can I help review a PR with AI?” | Share the project link. Codex checks the rules for private AI-assisted review and public comments separately before suggesting a PR. |
 | “Review this PR.” | Supply a link. Codex checks the project rules, prior discussion and review cost. |
 | “Show me the smallest example that fails.” | Compare the same input before and after the change and explain the expected result. |
+| “What would prove this finding wrong?” | Codex looks for a missing assumption, a counterexample or a test that could rule it out. |
+| “Keep this finding private.” | Save the evidence in your workspace without drafting or posting a comment. |
 | “I posted it myself. Close the review.” | Codex verifies your message on GitHub and archives the review once no work remains. |
 | “Has anyone replied?” | Check the relevant discussions and identify who needs to act next. |
 
@@ -43,6 +45,8 @@ The tools pin the two revisions, count attempts and check that a reproduction ma
 A finding can stay private even after you confirm it. If you want Codex to post, it needs separate approval for the exact text and destination. If delivery is uncertain, it checks GitHub before any further action.
 
 ## Responsible Reviewing
+
+**What could the author do with your comment?** If you can answer your question by running one more test, run it first. If an existing report already covers the problem and you have no new evidence, leave it there.
 
 **AI can exaggerate impact.** A test can prove that an input fails without telling you how often people encounter it. Ask who can trigger the problem, what they would observe and what the author could usefully change.
 
@@ -76,4 +80,4 @@ Start with [general discovery](strategies/default.md) or compare up to three can
 
 [MIT](LICENSE) © 2026 [shihchengwei-lab](https://github.com/shihchengwei-lab)
 
-*No guarantees that your next build will pass. But it can't hurt.*
+*The best code is the code you don’t have to write. The best comment is the one you don’t have to leave.*
