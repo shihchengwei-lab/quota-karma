@@ -12,11 +12,7 @@ In [shihchengwei-lab's earlier workflow](docs/statistics.md), 199 of 284 PRs (70
 
 ## Quick Start
 
-**Pre-release.** There is no stable release yet. If you already have a development checkout, open it in Codex and use this prompt.
-
-> Read docs/setup.md in Quota Karma. Use this development checkout. Check my existing tools, ask before installing anything, and create a separate private workspace. Tell me which folder to open. Don't start a review.
-
-After the first stable release, you can start with the repository URL instead.
+Paste this request into Codex. It will check for a [stable release](https://github.com/shihchengwei-lab/quota-karma/releases/latest) before installing anything.
 
 > Read the README at `https://github.com/shihchengwei-lab/quota-karma` and help me install the latest stable GitHub Release. If none is available, stop. Reuse my existing tools and ask before installing anything. Show me where to open my private workspace.
 
@@ -62,7 +58,7 @@ Follow each project's AI and contribution rules, including restrictions on draft
 - The setup check makes no model call. A review uses your Codex quota. You approve an arc9 call limit for one PR. A timed-out attempt counts. The limit does not cap total Codex usage.
 - The default arc9 deadline is 15 minutes per attempt. You can request a different deadline. There is no automatic retry.
 - Building and testing a project can consume bandwidth, disk space, CPU and memory. Check the estimate before a large download or build.
-- The offline tests have run on Windows and Ubuntu under WSL. Clean installation and live review checks are tracked [separately](docs/release.md).
+- Windows, Ubuntu and macOS passed the offline tests. Live arc9 review was verified on Windows. See the [platform checks and limitations](docs/release.md) before setting up on another system.
 
 ## Make It Yours
 

@@ -2,7 +2,7 @@
 
 Open the private workspace for everyday use. Keep each release in a separate folder so an unsuccessful update leaves the working version available.
 
-**Before the first release**, use an explicitly chosen development checkout and a new test workspace. If GitHub has no published stable release, stop the release path. Never substitute the default branch.
+If GitHub has no published stable release, stop the release path. Never substitute the default branch. Contributors can explicitly choose a development checkout and a separate test workspace.
 
 ## What to ask Codex
 

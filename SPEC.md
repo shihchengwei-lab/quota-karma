@@ -1,6 +1,6 @@
 # Quota Karma · Product specification
 
-**Target v0.1.0 · Updated December 14, 2026 · Shared core in development**
+**Quota Karma v0.1.0 · Updated December 14, 2026**
 
 Quota Karma helps an external contributor use spare AI capacity to review one open-source pull request (PR) with Codex. The contributor should be able to start from a repository link, ask for a useful review in their own language and decide what, if anything, to send. The scarce resource is the maintainer's attention.
 
