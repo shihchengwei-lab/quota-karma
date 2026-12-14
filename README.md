@@ -24,7 +24,7 @@ Open the **private workspace** in Codex for everyday use. Ask it to find a PR, o
 
 | You say | What happens |
 | --- | --- |
-| “I use DuckDB every day. Find a PR I could help with.” | Codex looks for an eligible change and explains what you could check. |
+| “I use this project every day. Can I help review a PR with AI?” | Share the project link. Codex checks the rules for private AI-assisted review and public comments separately before suggesting a PR. |
 | “Review this PR.” | Supply a link. Codex checks the project rules, prior discussion and review cost. |
 | “Show me the smallest example that fails.” | Compare the same input before and after the change and explain the expected result. |
 | “I posted it myself. Close the review.” | Codex verifies your message on GitHub and archives the review once no work remains. |

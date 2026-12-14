@@ -42,7 +42,7 @@ The user then opens the **private workspace** in Codex. No script names, configu
 | The user asks | Quota Karma does |
 | --- | --- |
 | “Find me an open-source PR worth reviewing.” | Apply the default strategy, explain the first suitable candidate and wait for approval. |
-| “I use DuckDB every day. Help me give something back.” | Prefer that project and explain any rules that prevent a match. |
+| “I use this project every day. Can I help review a PR with AI?” | Use the supplied project link. Check the rules for private AI-assisted review and public comments separately before suggesting a PR. |
 | “Review this PR.” | Apply the direct-PR rules below. Present the proposed scope and cost before starting. |
 | “Has anyone responded to my reviews?” | Recheck the relevant discussions and changes. Update who needs to act next. |
 
