@@ -25,7 +25,7 @@ Use synthetic data for public tests. Keep real review records, case links, perso
 ### Setup, updates and privacy
 
 - [ ] Starting from the README alone, complete a clean setup on Windows and Linux. Exercise Codex, arc9 and Docker end to end on each. Test a path containing spaces and non-ASCII characters.
-- [ ] Run automated setup and workflow checks with synthetic fixtures on GitHub Actions for Windows, Linux and macOS. Record which environments also passed live checks. Missing hands-on macOS coverage does not block release. Do not claim full support without it.
+- [x] [All six jobs passed](https://github.com/shihchengwei-lab/quota-karma/actions/runs/49188756353) on December 14 at `4f5e7ef`. Each ran 109 offline tests on Windows, Ubuntu or macOS with Python 3.11 or 3.12. Only Windows has live arc9 evidence. Hands-on macOS coverage remains unverified.
 - [ ] Repeat initialization, interrupt it, then resume it. Existing settings, strategies and cases survive. Missing prerequisites produce useful instructions. The local check makes zero model calls and no public posts.
 - [ ] Write a case from outside the core directory. All case files stay private. Missing or overlapping workspace paths stop writes. A core update changes no personal preferences.
 - [ ] Simulate an offline release check, a check before seven days, a due check and an update during review. Confirm reminders only, no unattended installation and no switch during a review.
