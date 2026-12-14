@@ -50,7 +50,7 @@ Follow each project's AI and contribution rules, including restrictions on draft
 
 ## Real-World Results
 
-[Explore selected public reviews](https://shihchengwei-lab.github.io/#cases) to see the original discussions. [Counting rules and limitations](docs/statistics.md) explain how technical confirmation, author action and a verified fix differ.
+[Explore selected public reviews](https://shihchengwei-lab.github.io/portfolio/#cases) to see the original discussions. [Counting rules and limitations](docs/statistics.md) explain how technical confirmation, author action and a verified fix differ.
 
 ## Requirements & Costs
 

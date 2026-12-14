@@ -1,6 +1,6 @@
 # How the review figures are counted
 
-[Product specification](../SPEC.md) · [Selected public reviews](https://shihchengwei-lab.github.io/#cases)
+[Product specification](../SPEC.md) · [Selected public reviews](https://shihchengwei-lab.github.io/portfolio/#cases)
 
 ## Historical snapshot · December 13, 2026
 
