@@ -1,0 +1,96 @@
+# One core, separate private workspaces
+
+[Product specification](../SPEC.md) · [Release checks](release.md)
+
+An update should replace shared tools without replacing a user's preferences or review history. The maintainer uses the same tools as everyone else. Only the core location and personal data differ.
+
+## Ownership of files
+
+| Location | Contents | Who changes them |
+| --- | --- | --- |
+| Public core | English instructions, workflows, templates, default and high-leverage strategies, Python tools, tests, synthetic fixtures, docs and artwork | The project through development or an installed release |
+| Private workspace | A small instruction file pointing to the core, personal settings and preferences, case history, local evidence, reports and update state | The user and tools acting for that workspace |
+| arc9 installation | Model settings, reasoning effort, service tier and independent review execution | arc9, managed separately |
+
+Resolve the core from its installation or development checkout. Resolve the workspace explicitly from the user's chosen location. Check that the resolved directories are separate, including links and aliases. If the workspace is missing, invalid or overlaps the core, stop before writing and offer setup. Never default a private write to the tool directory or to an arbitrary current directory.
+
+The workspace instruction file loads the core rules and adds personal preferences. Settings hold mechanical choices such as the core location, optional language and strategy path. A personal strategy can reference a built-in strategy and describe only the differences. Neither settings nor a personal strategy can disable fixed rules.
+
+### Layout
+
+For new installations follow the [setup and recovery guide](setup.md). Each stable release occupies its own tag-named folder inside the core home. Development uses the checkout itself. Both run the same [review commands](../scripts/README.md). Setup never adopts an unrelated directory of personal reviews.
+
+```text
+<active core>/
+  VERSION                   Tool version, independent of the case schema
+  AGENTS.md                 Core instructions for Codex
+  WORKFLOW.md               PR review rules
+  WORKFLOW-issue.md         Issues derived from a review
+  PR-comment-template.md    Author-facing message template
+  strategies/
+    default.md
+    high-leverage.md
+  scripts/                  Setup, review and case tools
+  tests/                    Synthetic fixtures and checks
+  assets/                   Banner and logo
+  docs/                     Setup, strategies, statistics and design
+```
+
+```text
+<private workspace>/
+  AGENTS.md                 Entry point to the shared core
+  settings.json             Local installation and preferences
+  strategy.md               Personal selection instructions
+  review-cases.json         Authoritative case record
+  PR-review-log.md          Cases awaiting follow-up
+  PR-review-archive.md      Closed cases
+  PR-review-no-comment.md   Reviews with no public comment
+  review-materials/         Inputs and working evidence
+  repro/                    Minimal reproducible examples
+  .review-state/            Local execution and recovery state
+  backups/                  Original files before a data migration
+  reports/                  Private snapshots and retrospectives
+```
+
+Keep private inputs out of the public repository, packages, example data, continuous integration and release logs. An ignore file is a fallback against accidental copies. Start with fresh public history. Never import the original private history or unsanitized reports, case identifiers, project exclusions, third-party patches, machine-specific paths or personal credentials.
+
+## Setup and readiness
+
+1. The user supplies the repository URL to Codex and asks it to install Quota Karma. Codex defaults to the latest stable GitHub Release. A developer may point to an existing checkout instead. Keep these paths on the same workflow.
+2. On Windows, offer `~\.local\share\quota-karma` for the core and `~\Documents\Quota Karma` for the private workspace. Here `~` means the user's home directory. Use equivalent user-owned paths on Linux and macOS. Respect custom locations, spaces, non-ASCII names and existing workspaces.
+3. Detect the OS and check Python, Git, Codex, GitHub CLI and account readiness, arc9 compatibility and a working Docker environment. Reuse existing tools and authentication. Explain missing prerequisites, ask before installing software or changing the environment and let the user handle sign-in. Do not store credentials in the project.
+4. Python initializes only missing workspace content. Default to the general strategy and the conversation language. Repeating setup or resuming a failed step must preserve existing settings, strategies and cases. If a file conflicts, explain the conflict rather than replacing it silently.
+5. Run a local check with synthetic data. Confirm paths, permissions, available tools and the ability to read and write isolated test state. Spend no model calls on this check. Never send a public message. Report what is ready, what is blocked and where to open the workspace.
+
+Keep platform-specific code at the OS boundary. Prioritize Windows and Linux end-to-end testing. Report macOS automation and hands-on coverage separately. Do not promise compatibility with other agents.
+
+## State and execution
+
+**One case per primary PR.** Use one writer for the case record. Derive tracking, archive, no-comment lists and statistics from it. Keep follow-ups and related issue references attached to the original case. Keep technical confirmation, PR responsibility, author action, fix verification and merge status distinct.
+
+A review session ties the PR, base, head, plan, change coverage, issued materials and accepted results together. Reject stale or mismatched results. Track open questions per finding. Finishing one finding must not discard another. Complete the review only after coverage, findings and uncertain publication attempts are resolved. Preserve unfinished work after interruption. Distinguish screened out, stopped by user, historical completion unknown and completed. Discussion can remain open after the review itself finishes.
+
+A technical finding pins the observed discrepancy and its supporting obligations. Its identity excludes the draft and publication decisions. Store a private disposition when appropriate. A reviewer-posted comment links the verified permalink and text digest to zero or more findings in one saved review. Keep that evidence separate from tool delivery attempts and historical imports. Older findings remain bound to their original report digests.
+
+Record the authorized scope and arc9 call budget before execution. Reserve an attempt before dispatch so a restart or concurrent command cannot spend it twice. Keep review authorization separate from each message approval. Preserve a pending delivery across a crash until the service record can be checked.
+
+Build and rerun third-party code in isolation at the recorded revision. Keep private directories and account credentials outside that environment. Check available space, dependencies and significant download or build costs before expensive work. Bound retries and report when checks cannot run. Never switch to an unisolated run just to finish.
+
+Save the minimum evidence needed for follow-up before removing disposable, tool-created artifacts. Retain evidence shared with active findings or issues. Reuse compatible dependencies when practical. Do not purge unrelated caches or user files. Never include private security material in public output or aggregate reports.
+
+## Updates and recovery
+
+Codex retrieves the tagged checkout and summarizes the release notes. The [setup command](../scripts/setup.py) verifies the source and local readiness. The workspace's `core_path` selects the active folder. A release installation also pins the repository, tag and commit in `settings.json`. A workspace without a release pin uses its development checkout.
+
+- At workspace startup, check for a stable release when seven days have elapsed since the last check. Only notify. Do not install automatically, run a background scheduler or interrupt a review. If offline, preserve the working installation and accurately report an unverified update status.
+- On a user-requested update, explain relevant changes, check compatibility and defer switching while a review is active. Do not replace development checkouts or update arc9 implicitly.
+- Track tool version separately from case schema version. Check the new core before switching. Back up affected data before migration and validate the migrated copy. Preserve case identities, counts, states, evidence references, pending actions and historical uncertainty. Never infer approval from a draft or successful delivery from an attempt.
+- Activate only a verified core and compatible data together. On failure, leave or restore the previous working pair. Preserve personal settings and strategies. Explain any step that still needs attention.
+
+Activation shares the case writer's lock. It reads the current registry again after the external checks. A writer from an older core must reload the workspace after a switch. If no data changes, activation replaces only the settings file in one operation. Existing lists must agree with the registry.
+
+The supported case format is schema 3, workflow 2.2. The only migration currently needed makes an absent writer generation explicit as zero. The migration compares the complete record with that single permitted change, verifies byte-exact private backups and marks the operation pending before changing live data. A failed switch restores the previous pair. After a process interruption, the pending marker blocks ordinary use until `recover` restores the pair. Recovery stops if a file no longer matches either recorded version. Unknown formats require a tested migration before activation.
+
+## Transition from the original workflow
+
+Build and test the new core with synthetic data first. Validate an isolated copy of the existing workspace and compare its case history before switching the maintainer's workspace. Keep the existing private setup usable through validation. Point it to the development checkout for the five-review trial. Retire duplicate tools only after successful verification, with recoverable backups and permission for any destructive cleanup. Preserve the original private history outside the public core.

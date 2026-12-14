@@ -1,0 +1,621 @@
+"""Walk the CLI using a synthetic PR. No live GitHub, model or Docker calls."""
+
+from contextlib import ExitStack
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from github_pr import PullRequest  # noqa: E402
+import pr_workflow as cli  # noqa: E402
+from review_cases import check_views, initialize, statistics  # noqa: E402
+from review_session import ReviewStore, load_registry  # noqa: E402
+
+PR = "https://github.com/example/project/pull/4"
+HEAD, BASE = "1" * 40, "2" * 40
+MODEL = {"model": "test-model", "effort": "test-effort", "tier": "test-tier"}
+POLICY = {"review": "allowed", "comment": "allowed", "basis": "External reviews welcome.",
+          "source": "CONTRIBUTING.md"}
+INPUT = "review-materials/part.json"
+SNIPPET = "```py\nprint(count())\n```"
+DRAFT = f"The count is duplicated.\n{SNIPPET}\nExpected one record, got two records."
+
+
+class WorkflowTest(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.ws = initialize(Path(stack.enter_context(TemporaryDirectory())))
+        self.meta = {
+            "created_at": (datetime.now(timezone.utc) - timedelta(hours=12)).isoformat(),
+            "state": "open", "draft": False, "author_association": "MEMBER",
+            "user": {"login": "author"}, "title": "Count records",
+            "body": "Do not pass this opinion to the independent reviewer.",
+            "head": {"sha": HEAD}, "base": {"sha": BASE}, "changed_files": 1,
+        }
+        self.snapshot = {
+            "base": BASE, "head": HEAD, "state": "open", "draft": False, "author_association": "MEMBER",
+            "discussion": {}, "related": {}, "title": "Count records", "description": self.meta["body"],
+        }
+        entries = [{"filename": "count.py", "status": "modified", "additions": 1,
+                    "deletions": 1, "patch": "@@ -1 +1 @@\n-old\n+new"}]
+        stack.enter_context(patch("subprocess.run", side_effect=AssertionError("Unexpected process")))
+        stack.enter_context(patch("subprocess.Popen", side_effect=AssertionError("Unexpected process")))
+        self.settings = stack.enter_context(patch("arc9_bridge.settings", return_value=MODEL))
+        stack.enter_context(patch.object(PullRequest, "metadata", return_value=self.meta))
+        stack.enter_context(patch.object(PullRequest, "independent_review", return_value=None))
+        stack.enter_context(patch.object(PullRequest, "_changed_file_entries", return_value=entries))
+        stack.enter_context(patch.object(PullRequest, "snapshot", side_effect=lambda: deepcopy(self.snapshot)))
+        stack.enter_context(patch.object(PullRequest, "discussion", return_value=self.snapshot["discussion"]))
+        stack.enter_context(patch("github_pr.material_bundle",
+                                  return_value={"materials": {"files": {"count.py": "new"}}}))
+        stack.enter_context(patch("publication.github_login", return_value="reviewer"))
+        self.post = stack.enter_context(patch("publication.send_comment"))
+        self.replay = stack.enter_context(patch("check_review_report.verify", return_value={"verified": True}))
+        self.grant = {"pr": PR, "base": BASE, "head": HEAD, "scope": "record counts",
+                      "policy": POLICY, "user_event": "review consent", "arc9": MODEL, "max_calls": 1}
+        categories = ["success", "error", "stale_state", "alternate_key_or_variant", "ordering"]
+        boundaries = {c: {"decision": "required", "basis": "Verify " + c} for c in categories}
+        self.ws.create_json("plan.json", {"slices": [
+            {"id": "count", "paths": ["count.py"], "boundaries": boundaries}
+        ]})
+        self.ws.create_json("settings-arc9.json", MODEL)
+        self.ws.create_json("settled.json", [{"id": f"count:{c}", "evidence": "Checked " + c}
+                                             for c in categories])
+
+    def call(self, action, *args):
+        return cli.run(cli.parser().parse_args(["--workspace", str(self.ws.root), action, PR, *args]))
+
+    def start(self):
+        self.ws.create_json("grant.json", self.grant)
+        self.call("session-start", "--plan", "plan.json", "--authorization", "grant.json")
+
+    def export(self):
+        self.start()
+        self.issued = self.call("materials", "--slice", "count", "--request", "Verify counts", "--output", INPUT)
+        self.bundle = ["--slice", "count", "--bundle", self.issued["bundle_id"]]
+        self.ws.create_json("answer.json", {
+            "status": "completed", "answer": "Verified", "snapshot": {
+                "materials_sha256": self.issued["materials_sha256"]
+            }
+        })
+
+    def reserve(self):
+        return self.call("reserve-call", *self.bundle, "--settings", "settings-arc9.json")
+
+    def ingest(self):
+        return self.call("ingest", *self.bundle, "--result", "answer.json", "--settlements", "settled.json")
+
+    def review(self):
+        self.export()
+        self.assertEqual(0, self.reserve()["remaining"])
+        self.result = self.ingest()["id"]
+
+    def report(self):
+        discussion = self.call("discussion")
+        return {
+            "pr_url": PR, "head_commit": HEAD, "base_commit": BASE, "security": "non_security",
+            "security_basis": "Counting behavior", "trigger": "Count a single row",
+            "usage_evidence": "Default count workflow", "expectation_basis": "One input",
+            "impact": "Double count", "discussion_check": "No overlap", "attribution": "introduced",
+            "attribution_basis": "The base counted one", "why_comment": "Users get an incorrect count",
+            "discussion_digest": discussion["discussion_digest"], "policy": POLICY,
+            "verification": {"expected": "one record", "result": "two records",
+                             "replay": {"image_id": "sha256:" + "a" * 64, "argv": ["verify"]}},
+            "comment": {"snippet": SNIPPET, "draft": DRAFT},
+        }
+
+    def finding(self, report):
+        self.ws.create_json("report.json", report)
+        record = self.call("finding", "--slice", "count", "--result", self.result,
+                           "--obligation", "count:success", "--report", "report.json")
+        self.find = ["--finding", record["id"]]
+
+    def prepare(self, *, approve=True):
+        self.review()
+        self.finding(self.report())
+        artifact = self.call("prepare", *self.find, "--report", "report.json")
+        self.assertEqual(DRAFT, artifact["draft"])
+        self.assertFalse(artifact["approved"])
+        if approve:
+            self.call("approve", *self.find, "--prepared", artifact["prepared_id"],
+                      "--user-event", "approved this exact comment")
+
+    def test_only_scoped_materials_reach_the_bundle(self):
+        self.export()
+        payload = self.ws.read_json(INPUT)
+        self.assertEqual({"request", "materials"}, set(payload))
+        self.assertNotIn(self.meta["body"], str(payload))
+        self.assertNotIn(str(self.ws.root), str(payload))
+        self.assertNotIn(str(self.ws.root), str(load_registry(self.ws)))
+        self.assertIn("+new", payload["materials"]["files"]["count.py"])
+
+    def test_full_no_comment_and_private_projections(self):
+        self.review()
+        with self.assertRaisesRegex(ValueError, "Unfinished"):
+            self.call("complete")
+        self.call("no-finding", "--slice", "count", "--result", self.result, "--basis", "Expected behavior")
+        self.assertEqual("completed", self.call("complete")["status"]["kind"])
+        data = load_registry(self.ws)
+        self.assertEqual(1, statistics(data)["no_comment"])
+        self.assertIn(PR, self.ws.path("PR-review-no-comment.md").read_text(encoding="utf-8"))
+        self.assertEqual([], check_views(self.ws, data))
+        self.post.assert_not_called()
+
+    def test_security_referral_is_never_replayed_or_counted(self):
+        self.review()
+        with self.assertRaisesRegex(ValueError, "official private"):
+            self.finding(dict(self.report(), security="uncertain"))
+        self.call("refer", "--slice", "count", "--result", self.result)
+        self.assertEqual(0, statistics(load_registry(self.ws))["included"])
+        self.replay.assert_not_called()
+        self.post.assert_not_called()
+
+    def test_authorization_pins_revision_and_policy(self):
+        self.grant["head"] = "b" * 40
+        with self.assertRaisesRegex(ValueError, "another PR or revision"):
+            self.start()
+        self.assertEqual([], load_registry(self.ws)["cases"])
+
+    def test_direct_session_rechecks_author_association(self):
+        self.meta["author_association"] = "NONE"
+        with self.assertRaisesRegex(ValueError, "association"):
+            self.call("session-start", "--direct", "--plan", "plan.json", "--authorization", "absent.json")
+
+    def test_budget_survives_restart_and_counts_unknown_attempts(self):
+        self.export()
+        with self.assertRaisesRegex(ValueError, "No reserved"):
+            self.ingest()
+        self.ws.create_json("changed.json", dict(MODEL, model="different"))
+        with self.assertRaisesRegex(ValueError, "changed arc9"):
+            self.call("reserve-call", *self.bundle, "--settings", "changed.json")
+        self.reserve()
+        with self.assertRaisesRegex(ValueError, "limit"):
+            self.reserve()
+        self.ingest()
+
+    def test_renewal_preserves_prior_attempts_and_requires_new_consent(self):
+        self.export()
+        self.reserve()
+        self.ws.create_json("wrong.json", dict(self.grant, max_calls=3))
+        with self.assertRaisesRegex(ValueError, "new user decision"):
+            self.call("renew", "--authorization", "wrong.json")
+        self.ws.create_json("renewed.json", dict(self.grant, max_calls=2, user_event="second decision"))
+        self.assertEqual(1, self.call("renew", "--authorization", "renewed.json")["remaining"])
+        self.assertEqual(2, self.reserve()["index"])
+        with self.assertRaisesRegex(ValueError, "limit"):
+            self.reserve()
+
+    def test_changed_bundle_and_head_block_reservation(self):
+        self.export()
+        self.meta["head"]["sha"] = "c" * 40
+        with self.assertRaisesRegex(ValueError, "revision"):
+            self.reserve()
+        self.meta["head"]["sha"] = HEAD
+        self.ws.path(INPUT).write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "contents changed"):
+            self.reserve()
+
+    def test_managed_dispatch_spends_first_binds_answer_and_requires_separate_triage(self):
+        self.export()
+        original = self.ws.path(INPUT).read_bytes()
+
+        def reply(skill, payload, settings, *, timeout_seconds):
+            self.assertEqual(900, timeout_seconds)
+            session = load_registry(self.ws)["cases"][0]["review"]["sessions"][0]
+            self.assertEqual(1, len(session["calls"]))
+            self.assertEqual(original, payload)
+            self.assertEqual(MODEL, settings)
+            self.assertNotIn(self.grant["user_event"].encode(), payload)
+            return self.ws.read_json("answer.json")
+
+        with patch("arc9_bridge.review", side_effect=reply) as run:
+            receipt = self.call("arc9-run", *self.bundle)
+            self.assertEqual(0, receipt["remaining"])
+            self.assertEqual(self.ws.read_json("answer.json"), self.ws.read_json(receipt["response_path"]))
+            with self.assertRaisesRegex(ValueError, "limit"):
+                self.call("arc9-run", *self.bundle)
+            run.assert_called_once()
+        self.ws.create_json("edited.json", dict(self.ws.read_json("answer.json"), answer="Changed"))
+        with self.assertRaisesRegex(ValueError, "matching completed"):
+            self.call("ingest", *self.bundle, "--result", "edited.json", "--settlements", "settled.json")
+        self.meta["head"]["sha"] = "f" * 40
+        with self.assertRaisesRegex(ValueError, "revision"):
+            self.ingest()
+        self.meta["head"]["sha"] = HEAD
+        result = self.call("ingest", *self.bundle, "--result", receipt["response_path"],
+                           "--settlements", "settled.json")
+        self.assertEqual("untriaged", result["triage"]["kind"])
+        with self.assertRaisesRegex(ValueError, "Unfinished"):
+            self.call("complete")
+        self.post.assert_not_called()
+
+    def test_timeout_stays_spent_and_cannot_be_filled_by_an_unrelated_answer(self):
+        self.export()
+        with patch("arc9_bridge.review", side_effect=subprocess.TimeoutExpired("arc9", 1)) as run:
+            with self.assertRaisesRegex(ValueError, "attempt 1 is spent"):
+                self.call("arc9-run", *self.bundle)
+            with self.assertRaisesRegex(ValueError, "limit"):
+                self.call("arc9-run", *self.bundle)
+            run.assert_called_once()
+        with self.assertRaisesRegex(ValueError, "matching completed"):
+            self.ingest()
+        self.ws.create_json("more.json", dict(self.grant, user_event="one more", max_calls=2))
+        self.call("renew", "--authorization", "more.json")
+        with self.assertRaisesRegex(ValueError, "new user decision"):
+            self.call("renew", "--authorization", "grant.json")
+        with self.assertRaisesRegex(ValueError, "managed"):
+            self.reserve()
+        with patch("arc9_bridge.review", return_value=self.ws.read_json("answer.json")):
+            self.assertEqual(2, self.call("arc9-run", *self.bundle)["index"])
+
+    def test_each_effective_setting_is_rechecked_before_spending(self):
+        self.export()
+        with patch("arc9_bridge.review") as run:
+            for key in MODEL:
+                self.settings.return_value = {**MODEL, key: "different"}
+                with self.subTest(key), self.assertRaisesRegex(ValueError, "settings changed"):
+                    self.call("arc9-run", *self.bundle)
+            run.assert_not_called()
+        self.assertEqual([], load_registry(self.ws)["cases"][0]["review"]["sessions"][0]["calls"])
+
+    def test_stale_writer_cannot_dispatch_while_the_last_slot_is_in_use(self):
+        self.export()
+        args = cli.parser().parse_args(["--workspace", str(self.ws.root), "arc9-run", PR, *self.bundle])
+        first, stale = cli.ReviewStore(self.ws), cli.ReviewStore(self.ws)
+
+        def while_running(*unused, **kwargs):
+            with self.assertRaisesRegex(ValueError, "Concurrent registry update"):
+                cli.handoff(stale, args, PR)
+            return self.ws.read_json("answer.json")
+
+        with patch("arc9_bridge.review", side_effect=while_running) as run:
+            cli.handoff(first, args, PR)
+            run.assert_called_once()
+        self.assertEqual(1, len(cli.ReviewStore(self.ws).active(PR)["calls"]))
+
+    def test_lost_ingest_acknowledgment_does_not_require_another_review(self):
+        self.export()
+        with patch("arc9_bridge.review", return_value=self.ws.read_json("answer.json")) as run:
+            receipt = self.call("arc9-run", *self.bundle)
+            args = [*self.bundle, "--result", receipt["response_path"], "--settlements", "settled.json"]
+            first = self.call("ingest", *args)
+            original = self.ws.registry.read_bytes()
+            self.assertEqual(first, self.call("ingest", *args))
+            self.assertEqual(original, self.ws.registry.read_bytes())
+            self.ws.create_json("other.json", [{"id": "count:success", "evidence": "different"}])
+            with self.assertRaises(ValueError):
+                self.call("ingest", *args[:-1], "other.json")
+            self.assertEqual(original, self.ws.registry.read_bytes())
+            run.assert_called_once()
+
+    def test_invalid_claims_never_reach_replay(self):
+        self.review()
+        report = self.report()
+        from check_review_report import check_public_report
+        for patch_data in ({"usage_evidence": ""}, {"why_comment": "  "},
+                           {"attribution": "unknown"}, {"base_commit": HEAD},
+                           {"comment": {"draft": DRAFT, "snippet": "missing"}},
+                           {"policy": dict(POLICY, comment="blocked")}):
+            with self.subTest(patch_data=patch_data), self.assertRaises(ValueError):
+                check_public_report(dict(report, **patch_data), PR, ReviewStore(self.ws).active(PR))
+        self.replay.assert_not_called()
+
+    def test_preparation_does_not_authorize_posting(self):
+        self.prepare(approve=False)
+        with self.assertRaisesRegex(ValueError, "Missing explicit approval"):
+            self.call("publish", *self.find)
+        self.post.assert_not_called()
+
+    def test_changed_discussion_requires_rechecking_before_prepare(self):
+        self.review()
+        self.finding(self.report())
+        self.snapshot["related"]["another"] = {"state": "closed"}
+        with self.assertRaisesRegex(ValueError, "Discussion changed"):
+            self.call("prepare", *self.find, "--report", "report.json")
+        self.post.assert_not_called()
+
+    def test_stale_approval_and_duplicate_are_blocked(self):
+        self.prepare()
+        self.snapshot["discussion"]["comment:1"] = {"body": "reviewing"}
+        with self.assertRaisesRegex(ValueError, "context has changed"):
+            self.call("publish", *self.find)
+        self.snapshot["discussion"]["comment:1"]["body"] = DRAFT
+        with self.assertRaisesRegex(ValueError, "already present"):
+            self.call("publish", *self.find)
+        self.post.assert_not_called()
+
+    def test_changed_replay_needs_a_fresh_approval(self):
+        self.prepare()
+        self.replay.return_value = {"verified": True, "actual": "another result"}
+        with self.assertRaisesRegex(ValueError, "Replay changed"):
+            self.call("publish", *self.find)
+        self.post.assert_not_called()
+
+    def test_timeout_reconciles_without_reposting_and_closes_independently(self):
+        self.prepare()
+        self.post.side_effect = subprocess.TimeoutExpired("fake", 1)
+        with self.assertRaisesRegex(ValueError, "reconcile"):
+            self.call("publish", *self.find)
+        with self.assertRaises(ValueError):
+            self.call("publish", *self.find)
+        url = PR + "#issuecomment-6"
+        message = {"author": "other", "url": url, "body": DRAFT}
+        self.snapshot["discussion"]["comment:6"] = message
+        with self.assertRaisesRegex(ValueError, "uncertain"):
+            self.call("reconcile")
+        message["author"] = "reviewer"
+        self.assertEqual(url, self.call("reconcile")["posted"])
+        self.post.assert_called_once_with(PR, DRAFT)
+        self.assertIn(url, self.ws.path("PR-review-log.md").read_text(encoding="utf-8"))
+        ReviewStore(self.ws).update_lifecycle(PR, next_action="none", outcome="closed")
+        self.assertIn(url, self.ws.path("PR-review-archive.md").read_text(encoding="utf-8"))
+        self.assertNotIn(url, self.ws.path("PR-review-log.md").read_text(encoding="utf-8"))
+
+    def technical(self, name="observation", *, trigger="Count a single row", confirmed=False):
+        report = self.report()
+        for field in ("comment", "policy", "discussion_digest", "discussion_check", "why_comment"):
+            del report[field]
+        del report["verification"]["replay"]
+        if confirmed:
+            report["verification"]["confirmation_basis"] = "Control returned one, head returned two."
+        report["trigger"] = trigger
+        self.ws.create_json(name + ".json", report)
+        return self.call("finding", "--slice", "count", "--result", self.result,
+                         "--obligation", "count:success", "--report", name + ".json")
+
+    def message(self, *, key="comment:7", fragment="issuecomment-7", author="Reviewer", body="My observations"):
+        url = PR + "#" + fragment
+        self.snapshot["discussion"][key] = {"url": url, "author": author, "body": body}
+        return ["--url", url, "--discussion", self.call("discussion")["discussion_digest"]]
+
+    def test_private_finding_survives_closure_without_a_draft_or_a_comment(self):
+        self.grant["policy"] = dict(POLICY, comment="blocked")
+        self.review()
+        finding = self.technical(confirmed=True)
+        self.assertNotIn("comment", finding["evidence"])
+        self.assertEqual("two records", finding["evidence"]["verification"]["result"])
+        with self.assertRaisesRegex(ValueError, "already triaged"):
+            self.call("no-finding", "--slice", "count", "--result", self.result, "--basis", "cannot post")
+        self.ws.create_json("permissive.json", self.report())
+        with self.assertRaisesRegex(ValueError, "policy"):
+            self.call("prepare", "--finding", finding["id"], "--report", "permissive.json")
+        self.call("dispose", "--finding", finding["id"], "--disposition", "kept_private")
+        session = self.call("complete")
+        self.assertEqual("findings", session["slices"][0]["results"][0]["triage"]["kind"])
+        self.assertEqual(finding["evidence"], session["findings"][0]["evidence"])
+        stats = statistics(load_registry(self.ws))
+        self.assertEqual((1, 1, 0), (stats["reviews_with_recorded_findings"], stats["no_comment"], stats["commented"]))
+        self.assertEqual(1, stats["reviews_with_confirmed_observations"])
+        self.assertEqual(0, stats["technical_confirmed"])
+        self.assertIn("Technical findings: 1 (1 confirmed)",
+                      self.ws.path("PR-review-no-comment.md").read_text(encoding="utf-8"))
+        self.replay.assert_not_called()
+        self.post.assert_not_called()
+
+    def test_draft_can_follow_observation_but_cannot_change_the_underlying_claim(self):
+        self.review()
+        finding = self.technical()
+        self.finding(self.report())
+        self.assertEqual(self.find[1], finding["id"])
+        self.assertEqual(1, len(self.call("status")["review"]["sessions"][0]["findings"]))
+        self.ws.create_json("changed.json", dict(self.report(), impact="A different impact"))
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.call("prepare", *self.find, "--report", "changed.json")
+        self.replay.assert_not_called()
+        self.assertEqual(DRAFT, self.call("prepare", *self.find, "--report", "report.json")["draft"])
+        self.post.assert_not_called()
+
+    def test_one_manual_comment_can_cover_multiple_findings_without_publication_permission(self):
+        self.grant["policy"] = dict(POLICY, comment="blocked")
+        self.review()
+        one = self.technical()["id"]
+        two = self.technical("second", trigger="Read the second row")["id"]
+        args = self.message() + ["--finding", one, "--finding", two, "--close"]
+        record = self.call("record-comment", *args)
+        self.assertEqual(sorted([one, two]), record["finding_ids"])
+        self.assertEqual("reviewer", record["author"])
+        generation = load_registry(self.ws)["generation"]
+        self.assertEqual(record, self.call("record-comment", *args))
+        data = load_registry(self.ws)
+        self.assertEqual(generation, data["generation"])
+        case = data["cases"][0]
+        self.assertEqual("completed", case["review"]["sessions"][0]["status"]["kind"])
+        self.assertEqual([record], case["manual_comments"])
+        self.assertNotIn("legacy_public_comments", case)
+        self.assertEqual("unknown", case["lifecycle"]["technical_result"])
+        self.assertEqual("closed", case["lifecycle"]["outcome"])
+        self.assertEqual(1, statistics(data)["commented"])
+        self.assertEqual(0, statistics(data)["author_acted"])
+        self.assertIn(record["url"], self.ws.path("PR-review-archive.md").read_text(encoding="utf-8"))
+        self.assertNotIn(PR, self.ws.path("PR-review-no-comment.md").read_text())
+        self.assertFalse(check_views(self.ws, data))
+        self.replay.assert_not_called()
+        self.post.assert_not_called()
+
+    def test_manual_tracking_after_completed_review_preserves_subsequent_evidence(self):
+        self.review()
+        finding = self.technical()
+        self.call("dispose", "--finding", finding["id"], "--disposition", "kept_private")
+        args = self.message(key="inline:20", fragment="discussion_r20") + ["--finding", finding["id"]]
+        self.call("record-comment", *args)
+        self.assertIn(PR, self.ws.path("PR-review-log.md").read_text(encoding="utf-8"))
+        ReviewStore(self.ws).update_lifecycle(PR, technical_result="confirmed", author_action="reproduced")
+        self.call("record-comment", *args, "--close")
+        self.call("record-comment", *args)
+        case = self.call("status")
+        self.assertEqual(1, len(case["manual_comments"]))
+        state = case["review"]["sessions"][0]["findings"][0]["state"]
+        self.assertEqual("handled_by_reviewer", state["disposition"])
+        self.assertEqual("kept_private", state["previous_disposition"]["disposition"])
+        self.assertEqual("confirmed", case["lifecycle"]["technical_result"])
+        self.assertEqual("reproduced", case["lifecycle"]["author_action"])
+        self.assertEqual("none", case["lifecycle"]["next_action"])
+        self.post.assert_not_called()
+
+    def test_manual_comment_verifies_identity_url_and_live_body_before_saving(self):
+        self.review()
+        self.call("no-finding", "--slice", "count", "--result", self.result, "--basis", "Already resolved")
+        initial = self.call("status")
+        for author, body in (("other", "A comment"), ("reviewer", " ")):
+            with self.assertRaises(ValueError):
+                self.call("record-comment", *self.message(author=author, body=body))
+        args = self.message()
+        with self.assertRaises(ValueError):
+            self.call("record-comment", "--url", PR + "#issuecomment-99", *args[2:])
+        entry = self.snapshot["discussion"]["comment:7"]
+        for change in ({"author": "other"}, {"body": "Revised"}, {"url": PR + "#issuecomment-99"}):
+            self.snapshot["discussion"]["comment:7"] = dict(entry, **change)
+            with self.assertRaises(ValueError):
+                self.call("record-comment", *args)
+        self.snapshot["discussion"].clear()
+        with self.assertRaises(ValueError):
+            self.call("record-comment", *args)
+        self.assertEqual(initial, self.call("status"))
+        self.call("record-comment", *self.message(), "--close")
+        self.assertEqual(1, statistics(load_registry(self.ws))["commented"])
+        self.post.assert_not_called()
+
+    def test_manual_comment_does_not_silently_resolve_other_findings(self):
+        self.review()
+        one = self.technical()["id"]
+        two = self.technical("other", trigger="Independent case")["id"]
+        args = self.message() + ["--finding", one]
+        with self.assertRaisesRegex(ValueError, "remaining review"):
+            self.call("record-comment", *args, "--close")
+        self.assertNotIn("manual_comments", self.call("status"))
+        self.call("record-comment", *args)
+        with self.assertRaisesRegex(ValueError, "remaining review"):
+            ReviewStore(self.ws).update_lifecycle(PR, next_action="none", outcome="closed")
+        with self.assertRaisesRegex(ValueError, "Unfinished"):
+            self.call("complete")
+        self.call("record-comment", *self.message(key="comment:8", fragment="issuecomment-8"),
+                  "--finding", two, "--close")
+        self.assertEqual(2, len(self.call("status")["manual_comments"]))
+        self.assertEqual(1, statistics(load_registry(self.ws))["commented"])
+
+    def test_manual_record_cannot_bypass_reconciliation(self):
+        self.prepare()
+        self.post.side_effect = subprocess.TimeoutExpired("fake", 1)
+        with self.assertRaisesRegex(ValueError, "reconcile"):
+            self.call("publish", *self.find)
+        with self.assertRaisesRegex(ValueError, "Reconcile"):
+            self.call("record-comment", *self.message(body=DRAFT), *self.find, "--close")
+        self.assertNotIn("manual_comments", self.call("status"))
+        self.call("reconcile")
+        with self.assertRaisesRegex(ValueError, "already recorded"):
+            self.call("record-comment", *self.message(body=DRAFT))
+        self.post.assert_called_once()
+
+    def test_manual_comment_cannot_turn_a_referral_into_a_public_case(self):
+        self.review()
+        self.call("refer", "--slice", "count", "--result", self.result)
+        with self.assertRaisesRegex(ValueError, "referral"):
+            self.call("record-comment", *self.message(), "--close")
+        self.assertEqual(0, statistics(load_registry(self.ws))["included"])
+
+    def test_timeout_override_is_checked_before_spending_and_saved_on_failure(self):
+        self.export()
+        with patch("arc9_bridge.review", side_effect=subprocess.TimeoutExpired("arc9", 17)) as run:
+            for value in ("0", "-1", "99999999999"):
+                with self.assertRaisesRegex(ValueError, "timeout"):
+                    self.call("arc9-run", *self.bundle, "--timeout-seconds", value)
+            run.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "attempt 1 is spent"):
+                self.call("arc9-run", *self.bundle, "--timeout-seconds", "17")
+            self.assertEqual(17, run.call_args.kwargs["timeout_seconds"])
+            calls = self.call("status")["review"]["sessions"][0]["calls"]
+            self.assertEqual([17], [entry["timeout_seconds"] for entry in calls])
+            with self.assertRaisesRegex(ValueError, "limit"):
+                self.call("arc9-run", *self.bundle)
+            run.assert_called_once()
+
+    def test_changed_wording_keeps_finding_and_requires_new_approval(self):
+        self.prepare()
+        report = self.report()
+        report["comment"]["draft"] += " Please check."
+        self.ws.create_json("revision.json", report)
+        finding_id = self.find[1]
+        changed = self.call("prepare", *self.find, "--report", "revision.json")
+        self.assertFalse(changed["approved"])
+        session = self.call("status")["review"]["sessions"][0]
+        self.assertEqual([finding_id], [item["id"] for item in session["findings"]])
+        with self.assertRaisesRegex(ValueError, "Missing explicit approval"):
+            self.call("publish", *self.find)
+        self.post.assert_not_called()
+
+    def test_manual_link_resolves_approved_draft_without_a_second_delivery(self):
+        self.prepare()
+        args = self.message(body="My own wording") + self.find + ["--close"]
+        self.call("record-comment", *args)
+        with self.assertRaises(ValueError):
+            self.call("publish", *self.find)
+        self.post.assert_not_called()
+        self.assertEqual("completed", self.call("complete")["status"]["kind"])
+
+    def test_technical_evidence_and_manual_association_are_checked_on_reload(self):
+        from review_session import validate_registry
+        self.review()
+        item = self.technical(confirmed=True)
+        self.call("record-comment", *self.message(), "--finding", item["id"], "--close")
+        initial = load_registry(self.ws)
+        data = deepcopy(initial)
+        data["cases"][0]["review"]["sessions"][0]["slices"][0]["results"][0]["triage"] = {"kind": "no_finding"}
+        self.assertTrue(validate_registry(data))
+        for field, value in (("session_id", "missing"), ("finding_ids", []), ("finding_ids", ["unrelated"]),
+                             ("body_digest", "missing"), ("url", PR[:-1] + "5#issuecomment-7")):
+            data = deepcopy(initial)
+            data["cases"][0]["manual_comments"][0][field] = value
+            self.assertTrue(validate_registry(data), field)
+        data = deepcopy(initial)
+        record = data["cases"][0]["review"]["sessions"][0]["findings"][0]
+        record["evidence"]["verification"]["result"] = "three"
+        self.assertTrue(validate_registry(data))
+        self.assertFalse(validate_registry(initial))
+
+    def test_tampered_discussion_cannot_be_used_for_registration(self):
+        self.review()
+        finding = self.technical()
+        args = self.message()
+        path = self.ws.path(f".review-state/discussions/{args[-1]}.json")
+        path.write_text(path.read_text(encoding="utf-8").replace("My observations", "Edited"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Discussion"):
+            self.call("record-comment", *args, "--finding", finding["id"])
+        self.assertNotIn("manual_comments", self.call("status"))
+        self.post.assert_not_called()
+
+    def test_zero_count_survives_finding_and_replay_in_both_directions(self):
+        self.review()
+        for expected, observed in ((0, 3), (3, 0)):
+            with self.subTest(expected=expected):
+                report = self.report()
+                report["verification"].update(expected=expected, result=observed)
+                draft = f"{SNIPPET}\nExpected {expected}, got {observed}."
+                report["comment"]["draft"] = draft
+                file = f"counts-{expected}.json"
+                self.ws.create_json(file, report)
+                finding = self.call("finding", "--slice", "count", "--result", self.result,
+                                    "--obligation", "count:success", "--report", file)
+                saved = self.call("status")["review"]["sessions"][0]["findings"][-1]
+                self.assertEqual({"expected": expected, "result": observed}, saved["evidence"]["verification"])
+                self.assertIs(type(saved["evidence"]["verification"]["expected"]), int)
+                result = self.call("prepare", "--finding", finding["id"], "--report", file)
+                self.assertEqual(draft, result["draft"])
+        self.post.assert_not_called()
+
+    def test_numeric_evidence_is_not_satisfied_by_unrelated_digits(self):
+        from check_review_report import check_public_report
+        self.review()
+        report = self.report()
+        report["verification"].update(expected=0, result=3)
+        session = ReviewStore(self.ws).active(PR)
+        for text in ("Expected 10, got 3.", "Expected 0, got 30.", "Expected 0, got 3.1."):
+            report["comment"]["draft"] = SNIPPET + "\n" + text
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "draft must include"):
+                check_public_report(report, PR, session)

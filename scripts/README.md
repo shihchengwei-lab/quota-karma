@@ -1,0 +1,91 @@
+# Running the shared core locally
+
+These commands are for development and for the Codex agent. Use Python 3.11 or newer. The core and its offline tests use the standard library.
+
+For an installation, start with [the setup guide](../docs/setup.md). Run `python -X utf8 -B scripts/setup.py paths` to see suggested directories and `python -X utf8 -B scripts/setup.py doctor` to check the environment. Use `setup.py ACTION --workspace ABSOLUTE_PATH` for setup and update commands. Review commands take the workspace argument **before** the action.
+
+## Verify without a live project
+
+Run from the repository root on Windows. On Linux, use `python3` in place of `python`.
+
+```powershell
+python -X utf8 -B -m unittest discover -s tests
+```
+
+The suite creates temporary workspaces. It simulates GitHub, arc9 and Docker. It needs no account, model quota or public posts. Passing it does not count toward the [five real reviews](../docs/release.md).
+
+## Initialize a new private workspace for offline development
+
+Choose a new, empty directory outside this checkout. Do not point these commands at an existing review project. The example uses an ordinary user-owned directory.
+
+```powershell
+$workspace = Join-Path $HOME 'Documents\Quota Karma'
+python -X utf8 -B scripts/review_cases.py --workspace $workspace init
+python -X utf8 -B scripts/review_cases.py --workspace $workspace check
+python -X utf8 -B scripts/review_cases.py --workspace $workspace stats
+```
+
+Open the resulting directory in Codex. It contains an instruction file pointing back to the shared core, local language and strategy settings, an empty case registry, generated lists and private working directories. Change selection preferences in the workspace's `strategy.md`. Repeating setup preserves local content. A missing registry in an established workspace requires recovery, never a silent reset.
+
+Other file arguments resolve inside the named workspace regardless of the current directory. Run scripts using their absolute core paths when working elsewhere. The program writes no cases to the checkout. Keep shell transcripts and any redirected output private too.
+
+`review_cases.py refresh` rebuilds lists from the registry after an interrupted update. Handwritten views are never replaced. `update-lifecycle` records follow-up facts for a PR with a verified public comment. See `--help` for the accepted values. The statistics command emits only counts, percentages and the snapshot time.
+
+## One PR at a time
+
+Use `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace ACTION PR` with the relevant options below. Run `ACTION --help` for exact arguments. JSON files are UTF-8. Keep inputs and results under `review-materials/` and never submit a private directory to arc9.
+
+| Action | What the agent supplies or receives |
+| --- | --- |
+| `screen` | The complete GitHub PR URL. Add `--direct` only for a user-selected PR. An optional `--preferences` JSON object can set `min_age_hours`, `max_age_hours`, `allow_reviewed` and `waiting_limit`. |
+| `discussion` | Read current discussion and related PRs. The returned digest identifies a snapshot in `.review-state/`. Check it for duplicates independently. |
+| `session-start` | Repeat the screening options, then supply `--plan` and `--authorization` files after explicit consent. |
+| `status`, `plan-revise` | Resume from recorded facts. Revise only unissued slices. |
+| `materials` | Supply `--slice`, an independent `--request` and a fresh `--output` file in `review-materials/`. No model is called. |
+| `arc9-settings` | Omit the PR argument. Read the installed runner's model, effort and tier without spending a call. |
+| `arc9-run` | Supply `--slice` and the issued `--bundle` ID. Optionally set `--timeout-seconds` for this call (default 900). Reserves one attempt, runs arc9 and returns the private `response_path` and remaining count. |
+| `renew` | Supply a new `--authorization` after a new user decision. Its cap is a total for this review. Past reservations still count. |
+| `ingest` | Pass the issued slice and bundle, the arc9 `--result` file and a `--settlements` array of obligation IDs and evidence. |
+| `no-finding`, `refer`, `finding` | Account for the accepted result by ID. Use `refer` to stop a security-only result without recording sensitive detail. Use `finding` with one or more `--obligation` IDs and a technical `--report`, even when public drafting is blocked. |
+| `prepare`, `approve` | Prepare a replayed draft. Show it to the user. Only a separate, explicit approval of this exact message permits recording `--prepared` and `--user-event`. |
+| `preflight`, `publish`, `reconcile` | Preflight replays and refreshes. Only `publish` sends a public PR comment. Reconcile uncertain delivery without another send. |
+| `record-comment` | Verify and record the reviewer’s own published comment. See [manual comments](#manual-comments). |
+| `dispose`, `complete`, `user-stop`, `screen-out` | Resolve an individual finding, check completion, record a user stop or record an early rejection. A stopped review is not complete. |
+
+## Findings and comments
+
+Record each observation with `finding PR --slice SLICE --result RESULT --obligation ID --report FILE`. The report identifies `pr_url`, `base_commit`, `head_commit`, `security` (`non_security`) and `security_basis`. Describe the `trigger`, `usage_evidence`, `expectation_basis`, `impact`, `attribution` and `attribution_basis`. Keep distinct `verification.expected` and `verification.result` values in the JSON types returned by the replay. A count of `0` is valid. Set `verification.confirmation_basis` only when independent evidence establishes the discrepancy. Keep that evidence in the private workspace.
+
+Use `dispose PR --finding ID --disposition kept_private` if the review ends there. Use `no-finding` only when there is no technical finding. Use `refer` for a security-only referral.
+
+For a permitted public comment, extend the report with the publication fields below and use `prepare`. Keep the technical evidence unchanged. The draft, policy, replay and discussion can change without creating another observation. Each new prepared version needs its own approval. Both the current review authorization and the report must permit public drafting.
+
+## Manual comments
+
+When the reviewer says they posted, read `discussion PR`, match the actual message to the reviewed issue and select its permalink. Use the returned `discussion_digest` and repeat `--finding` for each observation covered by this comment. One example after the common prefix is `record-comment PR --url LINK --discussion DIGEST --finding FIRST --finding SECOND --close`.
+
+The command reads GitHub again and checks the account, destination and exact text, allowing line-ending differences. It never posts, requests approval, or runs a model. If delivery from an earlier tool attempt is uncertain, use `reconcile`. If several messages could match, obtain the correct link. Leave off `--close` for follow-up. Closing requires all remaining review work to be settled. A completed review can receive a later comment even without a matching finding ID. Repeating the same registration preserves the original record.
+
+## arc9 handoff
+
+1. Run `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace arc9-settings` before requesting approval. Pass `--arc9` with an absolute trusted skill path on settings, start, renewal and handoff commands for a nonstandard installation. Do not point it at reviewed code.
+2. Present the terms and obtain the user's decision for one PR. Run `session-start` and `materials`. Check the pin, question and complete scope before sending.
+3. Use `arc9-run PR --slice SLICE --bundle BUNDLE_ID` after the common command prefix. A fresh check verifies eligibility, revisions, approval terms and the installed runner's settings. One attempt is saved before the exact checked packet is sent to the unmodified arc9 script in an empty directory. The script receives only the issued request and materials on standard input.
+4. Inspect the answer at `response_path` in the workspace. Supply that path to `ingest --result` with the original PR, slice, bundle and a separate settlements file. A matching answer does not settle a question on its own. Decide how to handle the result before completing the review.
+
+The default review deadline is 900 seconds. On Windows the bridge passes that deadline to arc9 and allows another 60 seconds for cleanup. On POSIX the bridge enforces the deadline on the process group. The selected duration is recorded with the reserved attempt. An invalid duration consumes no call. Increasing the duration never increases the approved call count.
+
+After interruption, read `status` first. Each entry in `calls` counts, even without a verified answer. A managed entry with a `result_digest` identifies a saved response that can be checked and ingested without another call. In an active review, repeating the same ingestion with identical evidence returns the existing result. If a result is missing or unverified, keep the attempt spent. Never retry automatically. At the limit, stop and request fresh authorization before another attempt.
+
+The older `reserve-call` command is for a manual handoff only. It checks the supplied `--settings` against the installed runner and consumes one attempt without launching a review. Do not combine it with `arc9-run`. Quota Karma cannot authenticate chat events or meter calls made outside its workflow.
+
+The installed runner currently has no settings command. A disposable Python process stops its command builder before Codex starts and reads the selected options. Unknown settings block the handoff. The direct path checks the options again on return and validates the scope, omissions, materials, review contract and answer. This inspects the local launch settings. The service does not supply a billing receipt through this interface.
+
+## Input contracts
+
+- A plan has `slices`. Each requires an `id`, changed `paths`, optional `dependencies` with a path and role, and a `boundaries` object. Address `success`, `error`, `stale_state`, `alternate_key_or_variant` and `ordering` with a `decision` of `required` or `not_applicable` and a concrete `basis`.
+- The grant records `pr`, `base`, `head`, `scope`, `user_event`, `max_calls`, `arc9` and `policy`. Use the exact `model`, `effort` and `tier` from `arc9-settings`. Policy has a `source`, `basis` and separate `review` and `comment` decisions. Only `allowed` and checked `silent` decisions pass their respective checks.
+- Use [the offline workflow fixture](../tests/test_workflow.py) for the plan, settlement and report shapes. Its evidence is synthetic and cannot be used to authorize a real review. For a real comment, provide the observed trigger and impact, expectation, usage and attribution evidence, checked policy and latest discussion digest, reason to comment, an isolated replay definition and the exact draft with a fenced example and both outputs.
+- `check_review_report.py` validates the proposed report against the active review without running Docker. `repro_runner.py` offers `preflight` and `verify`. Replay requires a local Docker image identified by its full ID and labeled `org.opencontainers.image.revision` with the reviewed commit. The command's last output line must be JSON with `expected` and `actual`. No image is pulled. On Windows without a native Docker CLI, the runner uses the default WSL account and distribution.
+
+For ordinary use, follow [the review workflow](../WORKFLOW.md). Third-party project policies, semantic judgments and human decisions remain the agent's and user's responsibilities.

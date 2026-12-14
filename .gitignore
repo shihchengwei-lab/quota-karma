@@ -1,0 +1,31 @@
+# Review work belongs in a separate workspace. Also guard against accidental copies.
+**/settings.json
+**/settings-arc9.json
+**/grant.json
+**/plan.json
+**/settlements.json
+**/report.json
+**/answer.json
+**/bundle.json
+**/strategy.md
+**/review-cases.json*
+**/review-plan*.json
+**/review-materials/
+**/repro/
+**/.review-state/
+**/PR-review-*.md
+**/reports/
+**/backups/
+**/.tmp/
+**/.env
+**/.env.*
+**/*.log
+
+# Local tools and operating systems
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+Thumbs.db

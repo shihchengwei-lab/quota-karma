@@ -1,0 +1,1045 @@
+"""Single writer for pinned PR reviews in a private workspace."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from copy import deepcopy
+from datetime import datetime, timezone
+from pathlib import Path
+from workspace import Workspace, REGISTRY, as_json
+from typing import Any
+
+from case_views import (_review_sessions, _session, public_comments, check_view_targets,
+                        private_referral_only, refresh_views)
+from arc9_bridge import validate_timeout
+from finding_evidence import technical_evidence
+from review_policy import require_public_policy
+from materials_contract import CONTRACT_VERSION, canonical_bytes as material_bytes, materials_sha256
+
+
+SCHEMA_VERSION = 3
+WORKFLOW_VERSION = "2.2"
+SESSION_SCHEMA_VERSION = 2
+COMMIT = re.compile(r"[0-9a-f]{40}")
+PR_URL = re.compile(
+    r"^https://github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)/pull/(?P<number>[1-9]\d*)/?$",
+    re.IGNORECASE,
+)
+BOUNDARIES = ("success", "error", "stale_state", "alternate_key_or_variant", "ordering")
+TERMINAL_FINDING_STATES = frozenset({"published", "legacy_published", "disposed"})
+OPEN_FINDING_STATES = frozenset({
+    "open", "prepared", "approved", "publication_unknown",
+    "legacy_prepared_unapproved", "legacy_publication_unknown",
+})
+LIFECYCLE_FIELDS = {
+    "technical_result": frozenset({"confirmed", "refuted", "unknown"}),
+    "pr_responsibility": frozenset({"accepted", "disputed", "unknown", "not_applicable"}),
+    "author_action": frozenset({"none", "acknowledged", "reproduced", "acted", "fixed", "unknown"}),
+    "fix_status": frozenset({"none", "proposed", "committed", "merged", "verified", "unknown", "not_applicable"}),
+    "next_action": frozenset({"author_or_maintainer", "reviewer", "none"}),
+    "outcome": frozenset({"pending", "confirmed", "closed"}),
+}
+
+
+def canonical(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
+
+
+def digest(value: Any) -> str:
+    return hashlib.sha256(canonical(value)).hexdigest()
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def normalize_pr_url(value: str) -> str:
+    value = value.split("#", 1)[0].split("?", 1)[0].rstrip("/")
+    match = PR_URL.fullmatch(value)
+    if match is None:
+        raise ValueError(f"Invalid GitHub PR URL: {value}")
+    return f"https://github.com/{match['owner'].lower()}/{match['repo'].lower()}/pull/{match['number']}"
+
+
+def _changed_files(items: list[dict[str, Any]]) -> list[dict[str, str]]:
+    normalized, seen = [], set()
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not item["path"].strip():
+            raise ValueError("Each changed file requires a path")
+        path = item["path"].replace("\\", "/").strip("/")
+        status = item.get("status")
+        if status not in {"added", "modified", "removed", "renamed", "copied", "changed"}:
+            raise ValueError(f"Invalid change status for {path}")
+        if path in seen:
+            raise ValueError(f"Duplicate changed file: {path}")
+        seen.add(path)
+        entry = {"path": path, "status": status}
+        if item.get("previous_filename"):
+            entry["previous_filename"] = item["previous_filename"]
+        normalized.append(entry)
+    if not normalized:
+        raise ValueError("A session requires the full changed file inventory")
+    return sorted(normalized, key=lambda item: item["path"])
+
+
+def session_id(pr_url: str, base: str, head: str, changed_files: list[dict[str, Any]]) -> str:
+    return digest({
+        "pr_url": normalize_pr_url(pr_url), "base": base, "head": head,
+        "changed_files": _changed_files(changed_files),
+    })
+
+
+def _obligation_definitions(raw: dict[str, Any], slice_id: str) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+    decisions = raw.get("boundaries")
+    if not isinstance(decisions, dict) or set(decisions) != set(BOUNDARIES):
+        raise ValueError(f"Slice {slice_id} must address all five behavior boundaries")
+    definitions, states = [], []
+    for category in BOUNDARIES:
+        decision = decisions[category]
+        if not isinstance(decision, dict) or decision.get("decision") not in {"required", "not_applicable"}:
+            raise ValueError(f"Slice {slice_id}: mark {category} required or not_applicable")
+        basis = decision.get("basis")
+        if not isinstance(basis, str) or not basis.strip():
+            raise ValueError(f"Slice {slice_id}: provide a basis for {category}")
+        obligation_id = f"{slice_id}:{category}"
+        definitions.append({
+            "id": obligation_id, "category": category,
+            "decision": decision["decision"], "basis": basis.strip(),
+        })
+        states.append({
+            "id": obligation_id,
+            "state": ({"kind": "not_applicable", "basis": basis.strip()}
+                      if decision["decision"] == "not_applicable" else {"kind": "pending"}),
+        })
+    return definitions, states
+
+
+def _normalize_plan(plan: dict[str, Any], changed_files: list[dict[str, str]]) -> list[dict[str, Any]]:
+    raw_slices = plan.get("slices") if isinstance(plan, dict) else None
+    if not isinstance(raw_slices, list) or not raw_slices:
+        raise ValueError("A plan requires at least one slice")
+    expected, assigned, ids, normalized = {item["path"] for item in changed_files}, set(), set(), []
+    for raw in raw_slices:
+        if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not raw["id"].strip():
+            raise ValueError("Each slice requires an ID")
+        slice_id = raw["id"].strip()
+        if slice_id in ids:
+            raise ValueError(f"Duplicate slice: {slice_id}")
+        ids.add(slice_id)
+        paths = raw.get("paths")
+        if not isinstance(paths, list) or not paths or any(not isinstance(path, str) for path in paths):
+            raise ValueError(f"Missing paths for slice {slice_id}")
+        paths = sorted(set(path.replace("\\", "/").strip("/") for path in paths))
+        overlap, unknown = assigned.intersection(paths), set(paths).difference(expected)
+        if overlap:
+            raise ValueError(f"Paths assigned twice: {', '.join(sorted(overlap))}")
+        if unknown:
+            raise ValueError(f"Unexpected paths: {', '.join(sorted(unknown))}")
+        assigned.update(paths)
+        dependencies = raw.get("dependencies", [])
+        if not isinstance(dependencies, list):
+            raise ValueError(f"Expected a dependency list for slice {slice_id}")
+        clean_dependencies = []
+        for item in dependencies:
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not isinstance(item.get("role"), str):
+                raise ValueError(f"A dependency for slice {slice_id} requires a path and role")
+            clean_dependencies.append({"path": item["path"].replace("\\", "/"), "role": item["role"].strip()})
+        obligations, states = _obligation_definitions(raw, slice_id)
+        version = {"revision": 1, "plan": {
+            "paths": paths,
+            "dependencies": sorted(clean_dependencies, key=lambda item: (item["path"], item["role"])),
+            "obligations": obligations,
+        }}
+        version["id"] = digest(version)
+        normalized.append({
+            "id": slice_id, "active_revision": 1, "versions": [version],
+            "obligations": states, "exports": [], "results": [],
+        })
+    missing = expected.difference(assigned)
+    if missing:
+        raise ValueError(f"Missing changed paths: {', '.join(sorted(missing))}")
+    return sorted(normalized, key=lambda item: item["id"])
+
+
+def _slice(session: dict[str, Any], slice_id: str) -> dict[str, Any]:
+    for item in session["slices"]:
+        if item["id"] == slice_id:
+            return item
+    raise ValueError(f"Unknown slice: {slice_id}")
+
+
+def _active_version(slice_: dict[str, Any]) -> dict[str, Any]:
+    for version in slice_["versions"]:
+        if version["revision"] == slice_["active_revision"]:
+            return version
+    raise ValueError(f"Missing active revision for {slice_['id']}")
+
+
+def _finding(session: dict[str, Any], finding_id: str) -> dict[str, Any]:
+    for item in session["findings"]:
+        if item["id"] == finding_id:
+            return item
+    raise ValueError(f"Unknown finding: {finding_id}")
+
+
+def _result(slice_: dict[str, Any], result_id: str) -> dict[str, Any]:
+    for item in slice_["results"]:
+        if item["id"] == result_id:
+            return item
+    raise ValueError(f"Unknown result: {result_id}")
+
+
+def _plan_identity(slices: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{"id": item["id"], "version": _active_version(item)} for item in slices]
+
+
+def _finding_identity(finding: dict[str, Any]) -> dict[str, Any]:
+    return {"source": finding["source"], "report_digest": finding["report_digest"], "channel": finding["channel"]}
+
+
+def _matches_report(finding: dict, report: dict, url: str, session: dict) -> bool:
+    # Pre-existing public records pinned the full report, including the draft.
+    if finding["channel"] == "technical":
+        report = technical_evidence(report, url, session)
+    return digest(report) == finding["report_digest"]
+
+
+def _ensure_follow_up(case: dict) -> None:
+    case["lifecycle"] = case.get("lifecycle") or {
+        "technical_result": "unknown", "pr_responsibility": "unknown", "author_action": "none",
+        "fix_status": "none", "next_action": "author_or_maintainer", "outcome": "pending",
+    }
+
+
+def _pending(session: dict[str, Any], *, settling: tuple[str, ...] = ()) -> list[str]:
+    pending = []
+    for slice_ in session["slices"]:
+        pending.extend(item["id"] for item in slice_["obligations"] if item["state"]["kind"] == "pending")
+        pending.extend(item["id"] for item in slice_["results"] if item["triage"]["kind"] == "untriaged")
+    pending.extend(item["id"] for item in session["findings"]
+                   if item["state"]["kind"] in OPEN_FINDING_STATES and item["id"] not in settling)
+    return pending
+
+
+def _maybe_complete(case: dict[str, Any], *, at: str | None = None) -> bool:
+    session = _session(case)
+    if session["status"]["kind"] != "reviewing" or _pending(session):
+        return False
+    session["status"] = {"kind": "completed", "at": at or datetime.now(timezone.utc).isoformat()}
+    return True
+
+
+def _validate_session(session: dict[str, Any], pr_url: str) -> list[str]:
+    issues = []
+    status = session.get("status", {})
+    if status.get("kind") not in {"reviewing", "completed", "user_stopped", "superseded"}:
+        issues.append("Invalid session status")
+    if status.get("kind") in {"completed", "user_stopped", "superseded"} and not isinstance(status.get("at"), str):
+        issues.append("Missing session end time")
+    try:
+        expected_id = session_id(pr_url, session.get("base"), session.get("head"), session.get("changed_files"))
+    except (TypeError, ValueError) as exc:
+        return [str(exc)]
+    if session.get("id") != expected_id:
+        issues.append("Session identity does not match pinned inputs")
+    if session.get("schema_version") != SESSION_SCHEMA_VERSION:
+        issues.append("Expected session schema 2")
+    try:
+        if session.get("plan_digest") != digest(_plan_identity(session.get("slices", []))):
+            issues.append("Plan digest does not match the active revisions")
+    except (KeyError, ValueError):
+        issues.append("Invalid slice version")
+    result_sources, obligations, export_sources = {}, {}, {}
+    for slice_ in session.get("slices", []):
+        revisions = {item.get("revision") for item in slice_.get("versions", [])}
+        if slice_.get("active_revision") not in revisions or len(revisions) != len(slice_.get("versions", [])):
+            issues.append(f"{slice_.get('id')}: invalid revision")
+        for version in slice_.get("versions", []):
+            body = {"revision": version.get("revision"), "plan": version.get("plan")}
+            if version.get("id") != digest(body):
+                issues.append(f"{slice_.get('id')}: invalid plan version ID")
+        export_ids, result_ids = set(), set()
+        for export in slice_.get("exports", []):
+            export_ids.add(export.get("id"))
+            export_sources[export.get("id")] = export
+            kind = (export.get("state") or {}).get("kind")
+            if kind not in {"pending_export", "issued", "consumed", "aborted", "superseded", "legacy_unverified"}:
+                issues.append(f"{slice_.get('id')}: invalid export state")
+            if export.get("contract_version") != "legacy-v2":
+                identity = {key: value for key, value in export.items() if key not in {"id", "state"}}
+                if export.get("id") != digest(identity):
+                    issues.append(f"{slice_.get('id')}: invalid export ID")
+        if len(export_ids) != len(slice_.get("exports", [])):
+            issues.append(f"{slice_.get('id')}: duplicate export ID")
+        for result in slice_.get("results", []):
+            result_ids.add(result.get("id"))
+            result_sources[result.get("id")] = slice_.get("id")
+            export = export_sources.get(result.get("bundle_id"))
+            if export is None or export.get("state", {}).get("kind") != "consumed" \
+                    or export["state"].get("result_id") != result.get("id"):
+                issues.append(f"{slice_.get('id')}: result lacks a consumed export")
+            if result.get("triage", {}).get("kind") not in {"untriaged", "no_finding", "findings"}:
+                issues.append(f"{slice_.get('id')}: invalid result triage")
+        if len(result_ids) != len(slice_.get("results", [])):
+            issues.append(f"{slice_.get('id')}: duplicate result ID")
+        for obligation in slice_.get("obligations", []):
+            obligations[obligation.get("id")] = obligation
+            kind = obligation.get("state", {}).get("kind")
+            if kind not in {"pending", "not_applicable", "settled"}:
+                issues.append(f"{obligation.get('id')}: invalid state")
+            if kind == "settled" and obligation["state"].get("result_id") not in result_ids:
+                issues.append(f"{obligation.get('id')}: missing result")
+    finding_ids = set()
+    by_result: dict[str, list[str]] = {}
+    for finding in session.get("findings", []):
+        finding_ids.add(finding.get("id"))
+        source = finding.get("source", {})
+        by_result.setdefault(source.get("result_id"), []).append(finding["id"])
+        if result_sources.get(source.get("result_id")) != source.get("slice_id"):
+            issues.append(f"Finding {finding.get('id')} has no matching result")
+        if finding.get("id") != digest(_finding_identity(finding)):
+            issues.append(f"Finding {finding.get('id')} has an invalid ID")
+        if finding.get("channel") == "technical":
+            try:
+                evidence = finding.get("evidence")
+                if (technical_evidence(evidence, pr_url, session) != evidence
+                        or digest(evidence) != finding["report_digest"]):
+                    issues.append("Technical evidence changed")
+            except ValueError as exc:
+                issues.append(str(exc))
+        elif finding.get("channel") not in {"public", "private_security"}:
+            issues.append(f"Finding {finding.get('id')} has an invalid channel")
+        kind = finding.get("state", {}).get("kind")
+        if kind not in OPEN_FINDING_STATES | TERMINAL_FINDING_STATES:
+            issues.append(f"Finding {finding.get('id')} has an invalid state")
+        if kind in {"prepared", "approved", "publication_unknown", "published"}:
+            state = finding["state"]
+            artifact = state.get("artifact") or {}
+            identity = {k: v for k, v in artifact.items() if k != "id"}
+            try:
+                matches = _matches_report(finding, artifact.get("report"), pr_url, session)
+            except ValueError:
+                matches = False
+            if (artifact.get("id") != digest(identity) or artifact.get("finding_id") != finding["id"]
+                    or not matches):
+                issues.append("Prepared artifact does not match its finding")
+            if kind != "prepared":
+                approval = state.get("approval") or {}
+                event = approval.get("user_event") or {}
+                if (approval.get("artifact_id") != artifact.get("id")
+                        or event.get("kind") != "explicit_user_instruction"
+                        or not str(event.get("reference", "")).strip()):
+                    issues.append("Missing approval for the exact artifact")
+        if finding.get("channel") == "private_security" and kind in {
+            "prepared", "approved", "publication_unknown", "published",
+        }:
+            issues.append(f"Private finding {finding.get('id')} cannot be published")
+        for obligation_id in source.get("obligation_ids", []):
+            state = (obligations.get(obligation_id) or {}).get("state", {})
+            if state.get("kind") != "settled" or state.get("result_id") != source.get("result_id"):
+                issues.append(f"Finding {finding.get('id')} references an unrelated obligation")
+    if len(finding_ids) != len(session.get("findings", [])):
+        issues.append("Duplicate finding ID")
+    for slice_ in session.get("slices", []):
+        for result in slice_.get("results", []):
+            triage = result["triage"]
+            expected_ids = by_result.get(result["id"], [])
+            if (bool(expected_ids) != (triage["kind"] == "findings")
+                    or sorted(expected_ids) != sorted(triage.get("finding_ids", []))):
+                issues.append(f"Invalid findings for result {result['id']}")
+    pending = _pending(session)
+    if status.get("kind") == "completed" and pending:
+        issues.append("Completed session has pending work")
+    if status.get("kind") == "user_stopped" and not pending:
+        issues.append("Stopped session must retain pending work")
+    return issues
+
+
+def _validate_manual_comments(case: dict) -> None:
+    manual = case.get("manual_comments", [])
+    if not isinstance(manual, list):
+        raise ValueError("Expected a list of manually posted comments")
+    handled = {(s["id"], f["id"]) for s in _review_sessions(case) for f in s["findings"]
+               if f["state"].get("disposition") == "handled_by_reviewer"}
+    if not manual and not handled:
+        return
+    linked = set()
+    urls = {entry["url"].casefold() for entry in public_comments({**case, "manual_comments": []})}
+    for entry in manual:
+        url = entry["url"]
+        session = _session(case, entry["session_id"])
+        if (not entry["session_id"] or url.casefold() in urls or not entry["author"].strip()
+                or not entry["recorded_at"]
+                or not re.fullmatch("[0-9a-f]{64}", entry["body_digest"])
+                or not re.fullmatch("[0-9a-f]{64}", entry["discussion_digest"])):
+            raise ValueError("Invalid or duplicate manual comment")
+        urls.add(url.casefold())
+        ids = entry["finding_ids"]
+        if not isinstance(ids, list) or ids != sorted(set(ids)):
+            raise ValueError("Invalid finding list for manual comment")
+        for fid in ids:
+            finding = _finding(session, fid)
+            if finding["channel"] == "private_security" or finding["state"]["kind"] != "disposed":
+                raise ValueError("Comment does not match a reviewer-handled finding")
+            linked.add((session["id"], fid))
+    if linked != handled:
+        raise ValueError("Manual comment links do not match the reviewer-handled findings")
+
+
+def validate_registry(data: Any) -> list[dict[str, str]]:
+    if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION \
+            or data.get("workflow_version") != WORKFLOW_VERSION:
+        return [{"field": "schema_version", "message": "Expected registry schema 3 and workflow 2.2"}]
+    if type(data.get("generation", 0)) is not int or data.get("generation", 0) < 0:
+        return [{"field": "generation", "message": "Expected a nonnegative integer"}]
+    cases = data.get("cases")
+    if not isinstance(cases, list):
+        return [{"field": "cases", "message": "Expected an array"}]
+    issues, seen = [], set()
+    for index, case in enumerate(cases):
+        prefix = f"cases[{index}]"
+        try:
+            key = normalize_pr_url(case.get("pr_url", ""))
+        except (AttributeError, TypeError, ValueError) as exc:
+            issues.append({"field": f"{prefix}.pr_url", "message": str(exc)})
+            continue
+        if key in seen:
+            issues.append({"field": f"{prefix}.pr_url", "message": "Duplicate PR"})
+        seen.add(key)
+        review = case.get("review")
+        kind = review.get("kind") if isinstance(review, dict) else None
+        if kind not in {"legacy_unknown", "screened_out", "sessions"}:
+            issues.append({"field": f"{prefix}.review", "message": "Invalid review type"})
+            continue
+        if kind == "sessions":
+            sessions = review.get("sessions")
+            if not isinstance(sessions, list) or not sessions:
+                issues.append({"field": f"{prefix}.review.sessions", "message": "Expected a nonempty array"})
+                continue
+            for message in sum((_validate_session(session, key) for session in sessions), []):
+                issues.append({"field": f"{prefix}.review.sessions", "message": message})
+            try:
+                _session(case)
+            except ValueError as exc:
+                issues.append({"field": f"{prefix}.review.current_session_id", "message": str(exc)})
+        try:
+            _validate_manual_comments(case)
+        except (KeyError, AttributeError, TypeError, ValueError) as exc:
+            issues.append({"field": f"{prefix}.manual_comments", "message": str(exc)})
+            continue
+        comments = public_comments(case)
+        urls = [item.get("url") for item in comments if isinstance(item, dict)]
+        if len(urls) != len(comments) or len(set(urls)) != len(urls):
+            issues.append({"field": f"{prefix}.public_comments", "message": "Comment URLs must be unique"})
+        for url in urls:
+            try:
+                fragment = url.split("#", 1)[1]
+                if normalize_pr_url(url.split("#", 1)[0]) != key or not re.fullmatch(
+                    r"(?:issuecomment-\d+|discussion_r\d+|pullrequestreview-\d+)", fragment
+                ):
+                    raise ValueError
+            except (AttributeError, ValueError, IndexError):
+                issues.append({"field": f"{prefix}.public_comments", "message": "Comment URL must belong to this PR"})
+        lifecycle = case.get("lifecycle")
+        if bool(comments) != (lifecycle is not None):
+            issues.append({"field": f"{prefix}.lifecycle", "message": "Only cases with public comments have follow-up records"})
+        if isinstance(lifecycle, dict):
+            for field, allowed in LIFECYCLE_FIELDS.items():
+                if lifecycle.get(field) not in allowed:
+                    issues.append({"field": f"{prefix}.lifecycle.{field}", "message": "Invalid value"})
+        if kind == "screened_out":
+            stop = case.get("stop") or {}
+            if stop.get("stage") not in {"screen", "dedup"} or not str(stop.get("reason", "")).strip():
+                issues.append({"field": f"{prefix}.stop", "message": "Screening requires a reason"})
+    return issues
+
+
+def empty_registry() -> dict:
+    return {"schema_version": SCHEMA_VERSION, "workflow_version": WORKFLOW_VERSION,
+            "generation": 0, "cases": []}
+
+
+def load_registry(workspace: Workspace) -> dict:
+    data = workspace.read_json(REGISTRY)
+    issues = validate_registry(data)
+    if issues:
+        raise ValueError("Invalid registry: " + "; ".join(f"{x['field']} {x['message']}" for x in issues))
+    return data
+
+
+class ReviewStore:
+    """The only writer for ReviewSession V2.2 authority facts."""
+
+    def __init__(self, workspace: Workspace):
+        self.workspace = workspace
+        self.data = load_registry(workspace)
+        self.generation = self.data.get("generation", 0)
+
+    def current(self, pr_url: str) -> dict[str, Any]:
+        return _session(self.case(pr_url))
+
+    def active(self, pr_url: str) -> dict[str, Any]:
+        session = self.current(pr_url)
+        if session["status"]["kind"] != "reviewing":
+            raise ValueError("Expected an active review")
+        return session
+
+    def refresh_views(self) -> None:
+        with self.workspace.locked():
+            refresh_views(self.workspace, load_registry(self.workspace))
+
+    def case(self, pr_url: str, *, create: bool = False) -> dict[str, Any] | None:
+        key = normalize_pr_url(pr_url)
+        for case in self.data["cases"]:
+            if normalize_pr_url(case["pr_url"]) == key:
+                return case
+        if not create:
+            return None
+        case = {
+            "pr_url": key, "review_number": None, "lifecycle": None,
+            "review": {"kind": "sessions", "current_session_id": None, "sessions": []},
+        }
+        self.data["cases"].append(case)
+        return case
+
+    def save(self) -> None:
+        issues = validate_registry(self.data)
+        if issues:
+            raise ValueError("Invalid update: " + "; ".join(f"{x['field']} {x['message']}" for x in issues))
+        with self.workspace.locked():
+            current = load_registry(self.workspace)
+            if current.get("generation", 0) != self.generation:
+                raise ValueError("Concurrent registry update. Reload and try again")
+            output = deepcopy(self.data)
+            output["generation"] = self.generation + 1
+            output["cases"] = sorted(output["cases"], key=lambda item: (
+                item.get("review_number") is None, item.get("review_number") or 0, item["pr_url"]
+            ))
+            output["updated_at"] = datetime.now(timezone.utc).isoformat()
+            check_view_targets(self.workspace)
+            self.workspace.replace_generated(REGISTRY, as_json(output))
+            self.data, self.generation = output, output["generation"]
+            try:
+                refresh_views(self.workspace, output)
+            except (OSError, ValueError) as exc:
+                raise ValueError("Case saved. Run review_cases.py refresh to repair the views.") from exc
+
+    def screen_out(self, pr_url: str, *, reason: str, stage: str, reviewed_at: str,
+                   review_number: int | None = None) -> dict[str, Any]:
+        if stage not in {"screen", "dedup"} or not reason.strip():
+            raise ValueError("Provide the screening stage and reason")
+        case = self.case(pr_url, create=True)
+        if case["review"]["kind"] == "legacy_unknown" or _review_sessions(case) or public_comments(case):
+            raise ValueError("Cannot screen out an existing review")
+        case.update(review_number=review_number or case.get("review_number"),
+                    stop={"stage": stage, "reason": reason.strip(), "at": reviewed_at})
+        case["review"] = {"kind": "screened_out"}
+        self.save()
+        return case
+
+    def start(self, pr_url: str, base: str, head: str, changed_files: list[dict[str, Any]],
+              plan: dict[str, Any], *, review_number: int | None = None,
+              authorization: dict | None = None) -> dict[str, Any]:
+        if not (COMMIT.fullmatch(base) and COMMIT.fullmatch(head)):
+            raise ValueError("Supply full base and head commit IDs")
+        files = _changed_files(changed_files)
+        slices = _normalize_plan(plan, files)
+        wanted = session_id(pr_url, base, head, files)
+        case = self.case(pr_url, create=True)
+        if case["review"].get("kind") != "sessions":
+            if case["review"].get("kind") != "screened_out" or public_comments(case):
+                raise ValueError("Cannot start a session for this case")
+            case["review"] = {"kind": "sessions", "current_session_id": None, "sessions": []}
+        for existing in case["review"]["sessions"]:
+            for finding in existing.get("findings", []):
+                if finding["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}:
+                    raise ValueError("Reconcile uncertain publication before starting a new session")
+            if existing["id"] == wanted:
+                if case["review"]["current_session_id"] != wanted:
+                    raise ValueError("Cannot reuse a superseded session")
+                if existing["plan_digest"] != digest(_plan_identity(slices)):
+                    raise ValueError("The same snapshot already has a different plan")
+                return existing
+        current_id = case["review"].get("current_session_id")
+        if current_id:
+            previous = _session(case, current_id)
+            if previous["status"]["kind"] == "reviewing":
+                previous["status"] = {"kind": "superseded", "at": datetime.now(timezone.utc).isoformat()}
+        session = {
+            "schema_version": SESSION_SCHEMA_VERSION, "id": wanted, "base": base, "head": head,
+            "changed_files": files, "slices": slices, "plan_digest": digest(_plan_identity(slices)),
+            "findings": [], "status": {"kind": "reviewing"},
+            "started_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if authorization is not None:
+            session["authorization"] = deepcopy(authorization)
+            session["calls"] = []
+        case["review"].update(current_session_id=wanted)
+        case["review"]["sessions"].append(session)
+        case["review_number"] = review_number or case.get("review_number")
+        case.pop("stop", None)
+        self.save()
+        return session
+
+    def renew_authorization(self, pr_url: str, grant: dict) -> dict:
+        """Replace approval terms on this revision without resetting the spent count."""
+        session = self.active(pr_url)
+        previous = session.get("authorization")
+        if not previous or any(p["user_event"] == grant["user_event"]
+                               for p in [previous, *session.get("prior_authorizations", [])]):
+            raise ValueError("Renewal requires a new user decision for this review.")
+        if (session["base"], session["head"]) != (grant["base"], grant["head"]):
+            raise ValueError("Authorization cannot change the pinned revisions.")
+        if grant["max_calls"] < len(session["calls"]):
+            raise ValueError("The new total is below the calls already reserved.")
+        session.setdefault("prior_authorizations", []).append(previous)
+        session["authorization"] = deepcopy(grant)
+        self.save()
+        return {"remaining": grant["max_calls"] - len(session["calls"])}
+
+    def reserve_call(self, pr_url: str, slice_id: str, bundle_id: str, settings: dict,
+                     *, timeout_seconds: int | None = None) -> tuple[dict, bytes]:
+        """Commit one attempt and return the exact checked bytes, never a path to reread."""
+        session = self.active(pr_url)
+        grant = session.get("authorization")
+        if not grant or grant["arc9"] != settings:
+            raise ValueError("Missing authorization or changed arc9 settings. Ask again.")
+        if len(session["calls"]) >= grant["max_calls"]:
+            raise ValueError("Authorized arc9 call limit reached.")
+        current = _slice(session, slice_id)
+        export = next((i for i in current["exports"] if i["id"] == bundle_id), None)
+        if not export or export["state"]["kind"] != "issued":
+            raise ValueError("An issued bundle is required.")
+        path = self.workspace.material(export["output"])
+        payload = path.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != export["state"]["output_sha256"]:
+            raise ValueError("Bundle contents changed.")
+        packet = json.loads(payload)
+        if (not isinstance(packet, dict) or set(packet) != {"request", "materials"}
+                or not isinstance(packet["request"], str) or not packet["request"].strip()
+                or digest(packet["materials"]) != export["payload_digest"]
+                or materials_sha256(packet["materials"]) != export["materials_sha256"]):
+            raise ValueError("The issued request or materials are incomplete.")
+        item = {"index": len(session["calls"]) + 1, "bundle_id": bundle_id, "grant": digest(grant),
+                "at": datetime.now(timezone.utc).isoformat()}
+        if timeout_seconds is not None:
+            validate_timeout(timeout_seconds)
+            item["timeout_seconds"] = timeout_seconds
+            item["response_path"] = f"review-materials/arc9/{session['id']}/{item['index']}.json"
+            if self.workspace.material(item["response_path"]).exists():
+                raise ValueError("An answer already occupies this attempt's response path.")
+        elif any(c["bundle_id"] == bundle_id and "response_path" in c for c in session["calls"]):
+            raise ValueError("Keep using the managed arc9 handoff for this bundle.")
+        session["calls"].append(item)
+        self.save()
+        receipt = {**item, "input": export["output"], "remaining": grant["max_calls"] - item["index"]}
+        return receipt, payload
+
+    def record_answer(self, pr_url: str, receipt: dict, result: dict) -> None:
+        """Bind the checked response to its reservation before allowing settlements."""
+        session = self.active(pr_url)
+        index = receipt["index"] - 1
+        if not 0 <= index < len(session["calls"]):
+            raise ValueError("This attempt does not belong to the active session.")
+        call = session["calls"][index]
+        if ("response_path" not in call or "result_digest" in call
+                or any(receipt.get(k) != v for k, v in call.items())):
+            raise ValueError("The reserved attempt changed before arc9 returned.")
+        self.workspace.create_json(self.workspace.material(call["response_path"]), result)
+        call["result_digest"] = digest(result)
+        self.save()
+
+    def reserve_export(self, pr_url: str, slice_id: str, materials: dict[str, Any], output: Path,
+                       *, max_bytes: int = 500_000) -> dict[str, Any]:
+        case, output = self.case(pr_url), self.workspace.material(output)
+        session = _session(case)
+        if session["status"]["kind"] != "reviewing":
+            raise ValueError("Export requires an active review")
+        slice_ = _slice(session, slice_id)
+        if len(material_bytes(materials)) > max_bytes:
+            raise ValueError("Slice too large. Replan without truncating")
+        base = {
+            "session_id": session["id"], "slice_id": slice_id,
+            "slice_revision": slice_["active_revision"], "payload_digest": digest(materials),
+            "materials_sha256": materials_sha256(materials), "contract_version": CONTRACT_VERSION,
+            "output": output.relative_to(self.workspace.root).as_posix(),
+        }
+        compatible = [item for item in slice_["exports"] if all(item.get(key) == value for key, value in base.items())]
+        for export in reversed(compatible):
+            if export["state"]["kind"] in {"pending_export", "issued", "consumed"}:
+                return export
+        attempt = max((item.get("attempt", 0) for item in compatible), default=0) + 1
+        identity = {**base, "attempt": attempt}
+        export = {"id": digest(identity), **identity, "state": {"kind": "pending_export"}}
+        slice_["exports"].append(export)
+        self.save()
+        return export
+
+    def finalize_export(self, pr_url: str, slice_id: str, bundle_id: str, output: Path) -> dict[str, Any]:
+        session = self.active(pr_url)
+        slice_ = _slice(session, slice_id)
+        export = next((item for item in slice_["exports"] if item["id"] == bundle_id), None)
+        if export is not None and export["state"]["kind"] == "consumed":
+            return export
+        if export is None or export["state"]["kind"] not in {"pending_export", "issued"}:
+            raise ValueError("Expected a pending export")
+        output = self.workspace.material(output)
+        if output != self.workspace.material(export["output"]) or not output.is_file():
+            raise ValueError("Missing or misplaced export file")
+        try:
+            written = json.loads(output.read_text(encoding="utf-8"))
+            written_hash = materials_sha256(written["materials"])
+        except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Unverifiable export file") from exc
+        if written_hash != export["materials_sha256"] or digest(written["materials"]) != export["payload_digest"]:
+            raise ValueError("Export differs from reservation")
+        export["state"] = {"kind": "issued", "output_sha256": file_sha256(output)}
+        for previous in slice_["exports"]:
+            if (previous["id"] != export["id"] and previous["slice_revision"] == export["slice_revision"]
+                    and previous["state"]["kind"] == "issued"):
+                previous["state"] = {"kind": "superseded", "replacement_id": export["id"]}
+        self.save()
+        return export
+
+    def abort_export(self, pr_url: str, slice_id: str, bundle_id: str, reason: str) -> dict[str, Any]:
+        session = self.active(pr_url)
+        export = next((item for item in _slice(session, slice_id)["exports"] if item["id"] == bundle_id), None)
+        if export is None or export["state"]["kind"] != "pending_export":
+            raise ValueError("Only pending exports can be aborted")
+        export["state"] = {"kind": "aborted", "reason": reason.strip() or "export failed"}
+        self.save()
+        return export
+
+    def revise_plan(self, pr_url: str, plan: dict[str, Any]) -> dict[str, Any]:
+        session = self.active(pr_url)
+        replacement = _normalize_plan(plan, session["changed_files"])
+        current_by_id = {x["id"]: x for x in session["slices"]}
+        replacement_by_id = {x["id"]: x for x in replacement}
+        if set(current_by_id) != set(replacement_by_id):
+            raise ValueError("Keep slice IDs unchanged when revising")
+        changed = []
+        for slice_id, current in current_by_id.items():
+            incoming_plan = _active_version(replacement_by_id[slice_id])["plan"]
+            if _active_version(current)["plan"] == incoming_plan:
+                continue
+            live_exports = [item for item in current["exports"] if item["slice_revision"] == current["active_revision"]
+                            and item["state"]["kind"] != "aborted"]
+            if live_exports or current["results"] or any(
+                finding["source"]["slice_id"] == slice_id for finding in session["findings"]
+            ):
+                raise ValueError(f"Slice {slice_id} has issued materials")
+            revision = current["active_revision"] + 1
+            version = {"revision": revision, "plan": deepcopy(incoming_plan)}
+            version["id"] = digest(version)
+            current["versions"].append(version)
+            current["active_revision"] = revision
+            current["obligations"] = deepcopy(replacement_by_id[slice_id]["obligations"])
+            changed.append({"slice_id": slice_id, "revision": revision})
+        if changed:
+            session["plan_digest"] = digest(_plan_identity(session["slices"]))
+            self.save()
+        return {"session_id": session["id"], "changed": changed}
+
+    def ingest(self, pr_url: str, slice_id: str, bundle_id: str, result: dict[str, Any],
+               settlements: list[dict[str, str]]) -> dict[str, Any]:
+        session = self.active(pr_url)
+        slice_ = _slice(session, slice_id)
+        export = next((item for item in slice_["exports"] if item["id"] == bundle_id), None)
+        if export is None or export["state"]["kind"] not in {"issued", "consumed"}:
+            raise ValueError("No issued bundle for this session and slice")
+        if "authorization" in session:
+            attempts = [c for c in session["calls"] if c["bundle_id"] == bundle_id]
+            if not attempts:
+                raise ValueError("No reserved arc9 call for this bundle.")
+            managed = [c for c in attempts if "response_path" in c]
+            if managed and not any(c.get("result_digest") == digest(result) for c in managed):
+                raise ValueError("No matching completed arc9 response for this reserved attempt.")
+        actual_hash = (result.get("snapshot") or {}).get("materials_sha256")
+        if (result.get("status") != "completed" or actual_hash != export["materials_sha256"]
+                or not isinstance(result.get("answer"), str) or not result["answer"].strip()):
+            raise ValueError("arc9 result does not match the issued materials")
+        obligations = {item["id"]: item for item in slice_["obligations"]}
+        normalized = []
+        for item in settlements:
+            obligation = obligations.get(item.get("id"))
+            if obligation is None or any(prior["id"] == item.get("id") for prior in normalized):
+                raise ValueError(f"Cannot settle obligation {item.get('id')}")
+            evidence = item.get("evidence")
+            if not isinstance(evidence, str) or not evidence.strip():
+                raise ValueError("A settlement requires evidence")
+            normalized.append({"id": obligation["id"], "evidence": evidence.strip()})
+        body = {"bundle_id": bundle_id, "result_digest": digest(result), "settlements": normalized}
+        record_id = digest(body)
+        existing = next((item for item in slice_["results"] if item["id"] == record_id), None)
+        if existing is not None:
+            # A previous write may have succeeded before its caller got the receipt.
+            return existing
+        if export["state"]["kind"] == "consumed":
+            raise ValueError("A different result already consumed this bundle")
+        for item in normalized:
+            if obligations[item["id"]]["state"]["kind"] != "pending":
+                raise ValueError(f"Cannot settle obligation {item['id']}")
+        record = {"id": record_id, **body, "triage": {"kind": "untriaged"}}
+        slice_["results"].append(record)
+        export["state"] = {"kind": "consumed", "result_id": record_id,
+                           "output_sha256": export["state"]["output_sha256"]}
+        for item in normalized:
+            obligations[item["id"]]["state"] = {
+                "kind": "settled", "evidence": item["evidence"], "result_id": record_id,
+            }
+        self.save()
+        return record
+
+    def triage_no_finding(self, pr_url: str, slice_id: str, result_id: str, *, basis: str,
+                          referred: bool = False) -> dict[str, Any]:
+        case, session = self.case(pr_url), self.active(pr_url)
+        result = _result(_slice(session, slice_id), result_id)
+        if result["triage"]["kind"] != "untriaged":
+            raise ValueError("Result already triaged")
+        if not basis.strip():
+            raise ValueError("Explain why the result has no finding")
+        result["triage"] = {"kind": "no_finding", "basis": basis.strip()}
+        if referred:
+            result["triage"]["reason"] = "official_channel"
+        _maybe_complete(case)
+        self.save()
+        return result
+
+    def add_finding(self, pr_url: str, slice_id: str, result_id: str, obligation_ids: list[str],
+                    *, report: dict[str, Any], channel: str) -> dict[str, Any]:
+        if channel not in {"technical", "public"}:
+            raise ValueError("Stop and consult the official private reporting channel.")
+        session = self.active(pr_url)
+        if channel == "technical":
+            report = technical_evidence(report, normalize_pr_url(pr_url), session)
+        slice_, result = _slice(session, slice_id), _result(_slice(session, slice_id), result_id)
+        settled = {item["id"] for item in slice_["obligations"] if item["state"]["kind"] == "settled"
+                   and item["state"]["result_id"] == result_id}
+        if not obligation_ids or not set(obligation_ids).issubset(settled):
+            raise ValueError("Obligations do not belong to this result")
+        if result["triage"]["kind"] == "no_finding":
+            raise ValueError("Result already marked as no finding")
+        identity = {
+            "source": {"slice_id": slice_id, "result_id": result_id,
+                       "obligation_ids": sorted(set(obligation_ids))},
+            "report_digest": digest(report), "channel": channel,
+        }
+        finding = {"id": digest(identity), **identity, "state": {"kind": "open"}}
+        if channel == "technical":
+            finding["evidence"] = report
+        existing = next((item for item in session["findings"] if item["id"] == finding["id"]), None)
+        if existing is None:
+            session["findings"].append(finding)
+            ids = [] if result["triage"]["kind"] == "untriaged" else list(result["triage"]["finding_ids"])
+            result["triage"] = {"kind": "findings", "finding_ids": sorted(set(ids + [finding["id"]]))}
+            self.save()
+            return finding
+        return existing
+
+    def check_preparation(self, pr_url: str, finding_id: str, report: dict) -> dict:
+        """Reject an unrelated finding before replay and again when committing the draft."""
+        session = self.active(pr_url)
+        finding = _finding(session, finding_id)
+        if finding["channel"] not in {"technical", "public"}:
+            raise ValueError("Private findings cannot be prepared for publication")
+        if finding["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown",
+                                         "published", "legacy_published", "disposed"}:
+            raise ValueError("Finding cannot be prepared again")
+        if finding["channel"] == "technical":
+            require_public_policy(session, report)
+        if not _matches_report(finding, report, normalize_pr_url(pr_url), session):
+            raise ValueError("Report does not match the finding")
+        return finding
+
+    def prepare(self, pr_url: str, finding_id: str, *, report: dict[str, Any], draft: str,
+                snapshot: dict[str, Any], replay: dict[str, Any]) -> dict[str, Any]:
+        finding = self.check_preparation(pr_url, finding_id, report)
+        if not draft.strip() or (finding["channel"] == "technical" and report["comment"]["draft"] != draft):
+            raise ValueError("Draft does not match the report")
+        body = {"finding_id": finding_id, "report": report, "draft": draft,
+                "snapshot": snapshot, "replay": replay}
+        artifact = {"id": digest(body), **body}
+        finding["state"] = {"kind": "prepared", "artifact": artifact}
+        self.save()
+        return artifact
+
+    def approve_prepared(self, pr_url: str, finding_id: str, prepared_id: str,
+                         *, user_event: dict[str, str]) -> dict[str, Any]:
+        finding = _finding(self.active(pr_url), finding_id)
+        state = finding["state"]
+        if state["kind"] != "prepared" or state["artifact"]["id"] != prepared_id:
+            raise ValueError("Only the currently displayed draft can be approved")
+        if not isinstance(user_event.get("reference"), str) or user_event.get("kind") != "explicit_user_instruction" or not user_event["reference"].strip():
+            raise ValueError("Approval requires an explicit user instruction")
+        approval = {"artifact_id": prepared_id, "user_event": deepcopy(user_event),
+                    "recorded_at": datetime.now(timezone.utc).isoformat()}
+        finding["state"] = {"kind": "approved", "artifact": state["artifact"], "approval": approval}
+        self.save()
+        return approval
+
+    def approved_artifact(self, pr_url: str, finding_id: str) -> dict[str, Any]:
+        state = _finding(self.active(pr_url), finding_id)["state"]
+        if state["kind"] != "approved":
+            raise ValueError("Missing explicit approval")
+        return deepcopy(state["artifact"])
+
+    def begin_publish(self, pr_url: str, finding_id: str, *, snapshot: dict[str, Any], author: str) -> dict[str, Any]:
+        case, finding = self.case(pr_url), _finding(self.active(pr_url), finding_id)
+        for session in _review_sessions(case):
+            for other in session["findings"]:
+                if other["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}:
+                    raise ValueError("Reconcile the pending publication first")
+        state = finding["state"]
+        if state["kind"] != "approved":
+            raise ValueError("Missing explicit approval")
+        if finding["channel"] == "technical":
+            require_public_policy(self.active(pr_url), state["artifact"]["report"])
+        if digest(snapshot) != digest(state["artifact"]["snapshot"]):
+            raise ValueError("PR changed. Prepare and approve again")
+        if not isinstance(author, str) or not author.strip():
+            raise ValueError("Missing GitHub login")
+        attempt = {"artifact_id": state["artifact"]["id"],
+                   "body_digest": hashlib.sha256(state["artifact"]["draft"].encode("utf-8")).hexdigest(),
+                   "author": author.strip().casefold(), "started_at": datetime.now(timezone.utc).isoformat()}
+        finding["state"] = {"kind": "publication_unknown", "artifact": state["artifact"],
+                            "approval": state["approval"], "attempt": attempt}
+        self.save()
+        return attempt
+
+    def pending_publication(self, pr_url: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        found = []
+        for session in _review_sessions(self.case(pr_url)):
+            for finding in session["findings"]:
+                if finding["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}:
+                    found.append((session, finding))
+        if len(found) != 1:
+            raise ValueError("Expected a single pending publication")
+        return found[0]
+
+    def confirm_publish(self, pr_url: str, finding_id: str, comment_url: str,
+                        *, recorded_at: str | None = None) -> dict[str, Any]:
+        case = self.case(pr_url)
+        session, finding = self.pending_publication(pr_url)
+        if finding["id"] != finding_id:
+            raise ValueError("No matching publication attempt")
+        prefix = normalize_pr_url(pr_url) + "#issuecomment-"
+        if not comment_url.startswith(prefix) or not comment_url[len(prefix):].isdigit():
+            raise ValueError("Comment URL belongs to another PR")
+        publication = {"url": comment_url, "recorded_at": recorded_at or datetime.now(timezone.utc).isoformat()}
+        state = finding["state"]
+        if state["kind"] == "legacy_publication_unknown":
+            finding["state"] = {"kind": "legacy_published", "publication": publication,
+                                "legacy_attempt": state["attempt"]}
+        else:
+            finding["state"] = {"kind": "published", "artifact": state["artifact"],
+                                "approval": state["approval"], "attempt": state["attempt"],
+                                "publication": publication}
+        _ensure_follow_up(case)
+        if session["id"] == case["review"].get("current_session_id"):
+            _maybe_complete(case)
+        self.save()
+        return publication
+
+    def record_manual_comment(self, pr_url: str, url: str, *, author: str, body_digest: str,
+                              discussion_digest: str, finding_ids: list[str], close: bool) -> dict:
+        """Link a verified external post and settle only the selected findings in one save."""
+        case = self.case(pr_url)
+        session = self.current(pr_url)
+        if session["status"]["kind"] not in {"reviewing", "completed"}:
+            raise ValueError("Expected an active or completed review")
+        if any(f["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}
+               for s in _review_sessions(case) for f in s["findings"]):
+            raise ValueError("Reconcile the pending publication first")
+        ids = sorted(set(finding_ids))
+        existing = next((c for c in public_comments(case) if c["url"].casefold() == url.casefold()), None)
+        if existing:
+            if (existing not in case.get("manual_comments", []) or existing["body_digest"] != body_digest
+                    or existing["author"] != author or existing["session_id"] != session["id"]
+                    or existing["finding_ids"] != ids):
+                raise ValueError("Comment already recorded with different evidence or delivery")
+            if close and case["lifecycle"]["next_action"] != "none":
+                if session["status"]["kind"] != "completed":
+                    raise ValueError("Finish remaining review work before archiving")
+                self.update_lifecycle(pr_url, next_action="none", outcome="closed")
+            return existing
+
+        now = datetime.now(timezone.utc).isoformat()
+        selected = [_finding(session, fid) for fid in ids]
+        for finding in selected:
+            state = finding["state"]
+            if (finding["channel"] == "private_security" or
+                    (state["kind"] not in {"open", "prepared", "approved", "legacy_prepared_unapproved"}
+                     and state.get("disposition") not in {"kept_private", "handled_by_reviewer"})):
+                raise ValueError("Cannot link this finding to a manual comment")
+        if (close or not ids) and _pending(session, settling=tuple(ids)):
+            raise ValueError("Finish remaining review work before archiving or recording an unlinked comment")
+        if private_referral_only(case):
+            raise ValueError("Cannot record a public comment on a private referral")
+
+        for finding in selected:
+            prior = finding["state"]
+            if prior.get("disposition") != "handled_by_reviewer":
+                finding["state"] = {"kind": "disposed", "disposition": "handled_by_reviewer", "at": now}
+                if prior.get("disposition") == "kept_private":
+                    finding["state"]["previous_disposition"] = prior
+        _maybe_complete(case, at=now)
+        record = {"url": url, "author": author, "recorded_at": now, "body_digest": body_digest,
+                  "discussion_digest": discussion_digest, "session_id": session["id"], "finding_ids": ids}
+        case.setdefault("manual_comments", []).append(record)
+        _ensure_follow_up(case)
+        if close:
+            case["lifecycle"].update(next_action="none", outcome="closed")
+        elif case["lifecycle"]["next_action"] == "none":
+            case["lifecycle"].update(next_action="author_or_maintainer", outcome="pending")
+        self.save()
+        return record
+
+    def dispose(self, pr_url: str, finding_id: str, disposition: str) -> dict[str, Any]:
+        if disposition not in {"withdrawn", "fixed_before_publication", "kept_private"}:
+            raise ValueError("Invalid disposition")
+        case, finding = self.case(pr_url), _finding(self.active(pr_url), finding_id)
+        if finding["state"]["kind"] not in {"open", "prepared", "approved", "legacy_prepared_unapproved"}:
+            raise ValueError("Finding cannot be disposed")
+        finding["state"] = {"kind": "disposed", "disposition": disposition,
+                            "at": datetime.now(timezone.utc).isoformat()}
+        _maybe_complete(case)
+        self.save()
+        return finding
+
+    def complete(self, pr_url: str) -> dict[str, Any]:
+        case, session = self.case(pr_url), self.current(pr_url)
+        if session["status"]["kind"] == "completed":
+            return session
+        if not _maybe_complete(case):
+            raise ValueError("Unfinished review: " + ", ".join(_pending(session)))
+        self.save()
+        return session
+
+    def user_stop(self, pr_url: str, *, reason: str) -> dict[str, Any]:
+        case, session = self.case(pr_url), self.active(pr_url)
+        if session["status"]["kind"] != "reviewing" or not _pending(session):
+            raise ValueError("No pending work. Complete the session")
+        session["status"] = {"kind": "user_stopped", "at": datetime.now(timezone.utc).isoformat(),
+                             "reason": reason.strip()}
+        case["stop"] = {"stage": "review", "reason": reason.strip(),
+                        "at": session["status"]["at"]}
+        self.save()
+        return session
+
+    def update_lifecycle(self, pr_url: str, **changes: str) -> dict[str, Any]:
+        case = self.case(pr_url)
+        if case is None or not public_comments(case):
+            raise ValueError("No case with a public comment")
+        lifecycle = dict(case.get("lifecycle") or {})
+        lifecycle.update(changes)
+        for field, allowed in LIFECYCLE_FIELDS.items():
+            if lifecycle.get(field) not in allowed:
+                raise ValueError(f"Invalid lifecycle.{field}")
+        if (lifecycle["next_action"] == "none" or lifecycle["outcome"] == "closed") and _review_sessions(case):
+            if self.current(pr_url)["status"]["kind"] == "reviewing":
+                raise ValueError("Finish remaining review work before archiving")
+        case["lifecycle"] = lifecycle
+        self.save()
+        return lifecycle
