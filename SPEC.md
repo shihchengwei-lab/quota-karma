@@ -1,6 +1,6 @@
 # Quota Karma · Product specification
 
-**Quota Karma v0.1.0 · Updated December 15, 2026**
+**Quota Karma v0.1.0 · Updated December 16, 2026**
 
 Quota Karma helps an external contributor use spare AI capacity to review one open-source pull request (PR) with Codex. The contributor should be able to start from a repository link, ask for a useful review in their own language and decide what, if anything, to send. The scarce resource is the maintainer's attention.
 
@@ -14,7 +14,7 @@ Quota Karma helps an external contributor use spare AI capacity to review one op
 | Contributions to this repository | [Contribution policy](CONTRIBUTING.md) |
 | Historical results and reporting rules | [Statistics](docs/statistics.md) |
 | Required checks and five-review trial | [Release checklist](docs/release.md) |
-| Plans beyond v0.1.0 | [Contribution Mode](#contribution-mode-planned) |
+| Plans beyond v0.1.0 | [Review attribution](#review-attribution-planned) and [Contribution Mode](#contribution-mode-planned) |
 
 ## Scope
 
@@ -134,6 +134,33 @@ The release README opens with the banner and the cost of maintainer attention. I
 Include a copyable Codex setup request, a short review-flow diagram, natural-language examples and an explicit warning about AI exaggerating impact. Link to setup and troubleshooting, selection strategies, statistics, architecture and contribution guidance. Explain the role of [arc9](https://github.com/shihchengwei-lab/arc-9) as an independent required dependency.
 
 Keep detailed operational instructions in the core workflow documents. Reflect the [contribution policy](CONTRIBUTING.md) in the repository's agent instructions and GitHub issue and PR templates. Publish a verified private reporting route in `SECURITY.md`. Never advertise an unverified installation path, contact or platform.
+
+## Review attribution (planned)
+
+**Future reporting only.** This proposal adds no behavior, storage changes or release requirements to v0.1.0. The [historical statistics](docs/statistics.md) measure technical confirmation and author action under their original definitions. Neither measure establishes that a reviewer influenced a change.
+
+### Count the response to a review
+
+Use all distinct primary PRs with verified public feedback as the denominator, including unanswered comments. Count each PR once, even if it has several findings, replies or linked fixes. A follow-up PR or issue can supply evidence without adding another review.
+
+Show **direct adoption or confirmation** and **inferred adoption** as separate counts with the same denominator. Break the direct count into adoption and confirmation. Never combine inferred cases into the direct count or describe either count as bugs fixed, merges or proof of causation.
+
+| Classification | Evidence required |
+| --- | --- |
+| A · Direct adoption | An author or maintainer explicitly takes up the feedback in code, tests, documentation or a linked work item. A project member citing the review and carrying it into a fix also qualifies. |
+| B · Direct confirmation | An author or maintainer explicitly confirms the reported behavior or limitation, even if it predates the PR, is intentional or falls outside the PR's scope. A promise to investigate, a thank-you or a scope objection alone is insufficient. |
+| Inferred adoption | A later fix or test matches the specific case, nobody explicitly ties the change to the review, and the prior-report check below finds no earlier equivalent report or solution. |
+| C · Independent evidence | Another contributor establishes the same problem independently, or an earlier report or fix already covers it. A link to the original PR alone does not credit the review. |
+| D · Reviewer verification only | The reviewer's own reproduction establishes the observation within the tested conditions. There is no qualifying external confirmation or adoption. |
+| Unclassified | The evidence supports none of the above. Keep untested hypotheses, unanswered test suggestions and refuted premises out of D. |
+
+Apply the first supported row in table order. Tie the classification to the specific finding that qualifies. A direct response to one finding does not validate the others. Keep technical validity, responsibility for the problem, verified fixes, follow-up and merge status separate. For example, an author who adapts the reviewer's test and rules out a suspected leak has adopted the test. Record the negative result alongside that adoption.
+
+### Check attribution before publishing a count
+
+- Start with the original comment and reviewed revision. Check replies, inline reviews, related issues and other PRs, including work that predates the comment or appeared after closure. Match the trigger, observed result and change. Editing the same file or removing a disputed path during a rewrite is insufficient.
+- Before inferring adoption, compare the earliest available report and change against the comment. A later rebase can obscure an earlier fix. If the order or match is unclear, leave the inference uncounted. If another person or bot reports the same case after the reviewer but before the fix, disclose the competing report beside the inference.
+- Keep the source links, dates, search scope, relevant revision and decision rationale in the private workspace. Reassess the affected PR when new evidence appears. Recalculate dated aggregates from those decisions without overwriting earlier snapshots or reopening resolved discussions merely to seek credit.
 
 ## Contribution Mode (planned)
 
