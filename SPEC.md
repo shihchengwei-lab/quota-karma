@@ -141,11 +141,27 @@ Keep detailed operational instructions in the core workflow documents. Reflect t
 
 ### Choose work the project wants
 
-Prefer a concrete, maintainer-backed request such as an issue labeled `help wanted`. By default, leave `good first issue` tasks for newcomers, even when both labels appear. Contributors looking for a first issue can opt in.
+Start with a concrete, maintainer-backed request. By default, leave `good first issue` tasks for newcomers, even when they also carry `help wanted`. Contributors looking for a first issue can opt in.
 
-Apply the same activity and policy checks used for review. Read the issue discussion, linked work and recent changes on the default branch. Check for informal claims, open PRs and fixes that already shipped. If only part of a request remains, describe exactly what is still needed. If nothing qualifies, stop or offer to return to PR review. Switching tasks requires a new decision.
+Apply the same activity and policy checks used for review. Read the issue discussion, linked decisions and recent changes on the default branch. Check for informal claims, open PRs, shipped fixes and plans to retire the affected feature. If only part of a request remains, assess that part on its own.
+
+Before recommending work, answer three questions in plain language:
+
+1. **Who still needs this?** Cite dated evidence specific to the request. For an older issue, look for fresh evidence such as a renewed request from a maintainer, recurring user reports or a current project rule that the affected example still violates. An open issue, a `help wanted` label, a TODO or activity elsewhere in the project is insufficient on its own.
+2. **What would improve?** Describe a concrete problem and how to verify the improvement. Examples include a documented command that fails on a supported version, a recurring test failure or a test that misses a known regression.
+3. **Is it worth the maintainer's time?** Weigh the expected benefit against the work of reviewing, verifying and maintaining the change. Prefer a focused change with a clear acceptance check. Skip work that requires reopening a design decision or expanding guidance for a retiring feature unless there is a current need for it.
+
+For example, an old request to replace copied examples may still be worthwhile if today's guide calls for tested examples and the published snippet has drifted. A working example for a feature being phased out offers little benefit without evidence that users still need it.
+
+If the evidence is weak, skip the candidate without asking maintainers to justify its priority. If nothing qualifies, stop or offer to return to PR review. Switching tasks requires a new decision.
 
 Before recommending an issue, check the entire proposed workflow against the project's rules and the contributor's abilities. Include public claims, research, implementation, tests, documentation, commit messages, PR descriptions, disclosure, signatures and replies. A contributor who can verify a guide may still be unable to perform a required personal code review. Skip work that depends on an obligation the contributor cannot meet.
+
+### Choose what one PR should deliver
+
+Map the issue's acceptance criteria to the proposed PR. Split the work only when maintainers can verify and merge each part independently and users benefit even if no follow-up ships. Keep changes together when they must land together to preserve correct behavior. Include the tests for each change in the same PR.
+
+For a partial contribution, state which criteria it meets and what remains open. Link the issue without closing it. For example, speeding up a version query can stand alone if switching versions still works unchanged.
 
 ### Prepare and verify one contribution
 
@@ -153,15 +169,22 @@ Before recommending an issue, check the entire proposed workflow against the pro
 | --- | --- |
 | Improve tests | Show which behavior the test protects, what unnecessary dependency or coverage gap it removes and which assertions still hold. |
 | Fix a bug | Reproduce it on a pinned baseline, explain the cause and run the same case plus regression checks against the change. |
+| Improve performance | Estimate how much work can be avoided. Compare the same workloads on a pinned baseline and the proposed change, verify equivalent results and report slowdowns alongside gains. |
 | Improve technical documentation | Verify the instructions or example against the relevant version. Check the rendered page and links. Separate local observations from untested environments. |
+
+For performance work, measure a typical workload, one that should benefit and a control with no work to eliminate. For example, if a query loads plugins twice, count duplicate loads and time the whole query with some, all and none of the plugins affected. Record the environment, repetitions and absolute timings. Distinguish the estimated savings from the measured improvement.
+
+When changing shared logic, identify other callers and check the behavior they rely on. A diagnostic command may need fresh plugin instances even when reusing them produces identical output. Verify that behavior directly. Choose an arc9 review perspective suited to the main risk, such as cost analysis and measurement for performance changes.
 
 1. Explain the problem, proposed change, limits and cost in plain language. Wait for the contributor to choose the work. If the project asks for a claim, obtain approval for the exact message and verify it was posted before starting.
 2. Make the agreed change and verify it in isolation. Give arc9 the proposed change, relevant context, evidence and PR draft for independent review within the approved call budget. Resolve blocking findings and recheck affected evidence before presenting the result.
 3. Show the contributor what changed, how it was verified and what remains uncertain. The contributor must understand and be able to explain what they submit, including the evidence and limitations. An arc9 verdict cannot replace that judgment or a required human review.
-4. Recheck the upstream revision, competing work and policy before submission. Obtain explicit approval for the exact changes, commit message, PR text and destination. Apply the same approval and delivery safeguards as for review comments. Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
+4. Recheck the upstream revision, competing work and policy before submission. If the investigation changes the scope or reveals a different problem, reassess the need and maintenance cost before proceeding. A passing test or favorable arc9 review alone cannot establish demand. Obtain explicit approval for the exact changes, commit message, PR text and destination. Apply the same approval and delivery safeguards as for review comments. Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
 
 ### Follow through
 
 Track test authorization, check results, requested revisions, review approval and merge separately. Say who needs to act next. For a requested revision, explain the feedback, verify the change and obtain approval before pushing or replying. Keep authored PRs separate from review statistics.
+
+For staged work, record the submitted PR, the remaining criteria and the decision awaiting maintainer feedback. Wait for that feedback before proposing the next stage. Recheck demand and competing work with the contributor before deciding whether to continue.
 
 Never claim issues automatically, submit in bulk or use submission counts, merge rates or quota consumption as targets. Before expanding this mode, evaluate whether contributors can handle requested changes and follow-up questions through resolution.
