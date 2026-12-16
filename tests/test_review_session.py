@@ -86,11 +86,21 @@ class ReviewSessionTests(unittest.TestCase):
         self.assertNotEqual(first["id"], second["id"])
         output.write_text(json.dumps({"materials": materials}), encoding="utf-8")
         issued = ReviewStore(self.ws).finalize_export(PR, "state", second["id"], output)
+        damaged = json.loads(self.path.read_bytes())
+        part = damaged["cases"][0]["review"]["sessions"][0]["slices"][0]
+        part["exports"][-1]["state"]["result_id"] = "a" * 64
+        self.assertTrue(validate_registry(damaged))
         accepted = ReviewStore(self.ws).ingest(
             PR, "state", issued["id"], result_for(issued),
             [{"id": "state:success", "evidence": "fixed-version observation"}],
         )
-        self.assertEqual("untriaged", accepted["triage"]["kind"])
+
+        # A consumed export may not survive after its only result disappears.
+        damaged = json.loads(self.path.read_bytes())
+        part = damaged["cases"][0]["review"]["sessions"][0]["slices"][0]
+        part["results"].clear()
+        part["obligations"][0]["state"] = {"kind": "pending"}
+        self.assertTrue(validate_registry(damaged))
 
         repeated = ReviewStore(self.ws).finalize_export(PR, "state", issued["id"], output)
         self.assertEqual("consumed", repeated["state"]["kind"])
@@ -149,16 +159,6 @@ class ReviewSessionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "has issued materials"):
             ReviewStore(self.ws).revise_plan(PR, forbidden)
 
-    def test_fabricated_result_and_completion_are_invalid(self):
-        self.start()
-        raw = json.loads(self.path.read_text(encoding="utf-8"))
-        session = raw["cases"][0]["review"]["sessions"][0]
-        fake = {"id": "f" * 64, "bundle_id": "e" * 64, "result_digest": "d" * 64,
-                "settlements": [], "triage": {"kind": "no_finding", "basis": "fake"}}
-        session["slices"][0]["results"].append(fake)
-        session["status"] = {"kind": "completed", "at": "2030-01-01T00:00:00+00:00"}
-        self.assertTrue(validate_registry(raw))
-
     def test_bounded_material_rejects_whole_slice(self):
         self.start()
         with self.assertRaisesRegex(ValueError, "without truncating"):
@@ -209,18 +209,65 @@ class ReviewSessionTests(unittest.TestCase):
                 PR, "state", accepted["id"], ["state:error"], report={}, channel="private_security"
             )
 
-    def test_no_finding_triage_is_required_and_completes_after_last_decision(self):
+    def test_completion_and_reload_require_consistent_evidence(self):
         self.start()
         issued = self.export()
-        accepted = ReviewStore(self.ws).ingest(
-            PR, "state", issued["id"], result_for(issued),
-            [{"id": f"state:{name}", "evidence": name} for name in
-             ("success", "error", "stale_state", "alternate_key_or_variant", "ordering")],
-        )
+        store = ReviewStore(self.ws)
+        accepted = store.ingest(PR, "state", issued["id"], result_for(issued), [
+            {"id": f"state:{name}", "evidence": name} for name in plan()["slices"][0]["boundaries"]
+        ])
         with self.assertRaisesRegex(ValueError, "Unfinished review"):
-            ReviewStore(self.ws).complete(PR)
-        ReviewStore(self.ws).triage_no_finding(PR, "state", accepted["id"], basis="no actionable defect")
+            store.complete(PR)
+        store.triage_no_finding(PR, "state", accepted["id"], basis="no actionable defect")
+        saved = self.path.read_bytes()
         self.assertEqual("completed", review_state(ReviewStore(self.ws).case(PR)))
+        # Views cannot change the stored decision, even if the caller edits a nested list.
+        view = store.current(PR)
+        view["slices"][0]["obligations"].clear()
+        view["status"]["kind"] = "reviewing"
+        self.assertEqual(json.loads(saved)["cases"][0]["review"]["sessions"][0], store.current(PR))
+        # Each mutation starts from a valid snapshot and breaks one boundary.
+        for label, corrupt in {
+            "settlements": lambda part: part["results"][0]["settlements"].clear(),
+            "evidence": lambda part: part["obligations"][0]["state"].pop("evidence"),
+            "digest": lambda part: part["results"][0].update(result_digest="0" * 64),
+            "bundle": lambda part: part["exports"].clear(),
+            "plan coverage": lambda part: part["obligations"].pop(),
+            "pending result": lambda part: part["results"][0].update(triage={"kind": "untriaged"}),
+        }.items():
+            with self.subTest(label=label):
+                raw = json.loads(saved)
+                part = raw["cases"][0]["review"]["sessions"][0]["slices"][0]
+                corrupt(part)
+                self.path.write_text(json.dumps(raw), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Invalid registry"):
+                    ReviewStore(self.ws)
+
+    def test_exempt_checks_do_not_replace_independent_review(self):
+        exempt = plan()
+        for item in exempt["slices"][0]["boundaries"].values():
+            item["decision"] = "not_applicable"
+        self.start(exempt)
+        with self.assertRaisesRegex(ValueError, "Unfinished review"):
+            self.store.complete(PR)
+        premature = self.store.data
+        premature["cases"][0]["review"]["sessions"][0]["status"] = {
+            "kind": "completed", "at": "2030-01-01T00:00:00+00:00"}
+        self.assertTrue(validate_registry(premature))
+        issued = self.export()
+        store = ReviewStore(self.ws)
+        result = store.ingest(PR, "state", issued["id"], result_for(issued), [])
+        store.triage_no_finding(PR, "state", result["id"], basis="Reviewed the documentation")
+        self.assertEqual("completed", review_state(ReviewStore(self.ws).case(PR)))
+
+    def test_new_revision_keeps_only_the_previous_sessions_stop(self):
+        self.start()
+        stopped = self.store.user_stop(PR, reason="pause")
+        self.store.start(PR, BASE, "c" * 40, FILES, plan())
+        case = ReviewStore(self.ws).case(PR)
+        self.assertNotIn("stop", case)
+        self.assertEqual(stopped, case["review"]["sessions"][0])
+        self.assertEqual("active", review_state(case))
 
     def test_generation_prevents_lost_update(self):
         first, second = ReviewStore(self.ws), ReviewStore(self.ws)

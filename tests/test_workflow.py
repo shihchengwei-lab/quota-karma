@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from github_pr import PullRequest  # noqa: E402
 import pr_workflow as cli  # noqa: E402
 from review_cases import check_views, initialize, statistics  # noqa: E402
-from review_session import ReviewStore, load_registry  # noqa: E402
+from review_session import ReviewStore, load_registry, validate_registry  # noqa: E402
 
 PR = "https://github.com/example/project/pull/4"
 HEAD, BASE = "1" * 40, "2" * 40
@@ -281,6 +281,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(1, len(cli.ReviewStore(self.ws).active(PR)["calls"]))
 
     def test_lost_ingest_acknowledgment_does_not_require_another_review(self):
+        self.grant["max_calls"] = 2
         self.export()
         with patch("arc9_bridge.review", return_value=self.ws.read_json("answer.json")) as run:
             receipt = self.call("arc9-run", *self.bundle)
@@ -288,6 +289,11 @@ class WorkflowTest(unittest.TestCase):
             first = self.call("ingest", *args)
             original = self.ws.registry.read_bytes()
             self.assertEqual(first, self.call("ingest", *args))
+            with self.assertRaisesRegex(ValueError, "issued bundle"):
+                self.call("reserve-call", *self.bundle, "--settings", "settings-arc9.json")
+            edited = load_registry(self.ws)
+            edited["cases"][0]["review"]["sessions"][0]["calls"][0]["result_digest"] = "f" * 64
+            self.assertTrue(validate_registry(edited))
             self.assertEqual(original, self.ws.registry.read_bytes())
             self.ws.create_json("other.json", [{"id": "count:success", "evidence": "different"}])
             with self.assertRaises(ValueError):
@@ -353,10 +359,30 @@ class WorkflowTest(unittest.TestCase):
         message["author"] = "reviewer"
         self.assertEqual(url, self.call("reconcile")["posted"])
         self.post.assert_called_once_with(PR, DRAFT)
+        changed = load_registry(self.ws)
+        changed["cases"][0]["review"]["sessions"][0]["status"]["kind"] = "user_stopped"
+        self.assertTrue(validate_registry(changed))
         self.assertIn(url, self.ws.path("PR-review-log.md").read_text(encoding="utf-8"))
         ReviewStore(self.ws).update_lifecycle(PR, next_action="none", outcome="closed")
         self.assertIn(url, self.ws.path("PR-review-archive.md").read_text(encoding="utf-8"))
         self.assertNotIn(url, self.ws.path("PR-review-log.md").read_text(encoding="utf-8"))
+
+    def test_stop_preserves_later_delivery_confirmation_without_reposting(self):
+        self.prepare()
+        self.post.side_effect = subprocess.TimeoutExpired("fake", 1)
+        with self.assertRaisesRegex(ValueError, "reconcile"):
+            self.call("publish", *self.find)
+        stopped = self.call("user-stop", "--reason", "End review")["status"]
+        url = PR + "#issuecomment-7"
+        self.snapshot["discussion"]["comment:7"] = {"author": "reviewer", "url": url, "body": DRAFT}
+        self.assertEqual(url, self.call("reconcile")["posted"])
+        restored = ReviewStore(self.ws).current(PR)
+        self.assertEqual(stopped, restored["status"])
+        changed = load_registry(self.ws)
+        changed["cases"][0]["stop"]["reason"] = "different decision"
+        self.assertTrue(validate_registry(changed))
+        self.assertEqual(url, restored["findings"][0]["state"]["publication"]["url"])
+        self.post.assert_called_once_with(PR, DRAFT)
 
     def technical(self, name="observation", *, trigger="Count a single row", confirmed=False):
         report = self.report()
@@ -560,7 +586,6 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual("completed", self.call("complete")["status"]["kind"])
 
     def test_technical_evidence_and_manual_association_are_checked_on_reload(self):
-        from review_session import validate_registry
         self.review()
         item = self.technical(confirmed=True)
         self.call("record-comment", *self.message(), "--finding", item["id"], "--close")

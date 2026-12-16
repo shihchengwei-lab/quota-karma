@@ -91,11 +91,11 @@ def session_id(pr_url: str, base: str, head: str, changed_files: list[dict[str, 
     })
 
 
-def _obligation_definitions(raw: dict[str, Any], slice_id: str) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+def _obligation_definitions(raw: dict[str, Any], slice_id: str) -> list[dict[str, str]]:
     decisions = raw.get("boundaries")
     if not isinstance(decisions, dict) or set(decisions) != set(BOUNDARIES):
         raise ValueError(f"Slice {slice_id} must address all five behavior boundaries")
-    definitions, states = [], []
+    definitions = []
     for category in BOUNDARIES:
         decision = decisions[category]
         if not isinstance(decision, dict) or decision.get("decision") not in {"required", "not_applicable"}:
@@ -108,12 +108,7 @@ def _obligation_definitions(raw: dict[str, Any], slice_id: str) -> tuple[list[di
             "id": obligation_id, "category": category,
             "decision": decision["decision"], "basis": basis.strip(),
         })
-        states.append({
-            "id": obligation_id,
-            "state": ({"kind": "not_applicable", "basis": basis.strip()}
-                      if decision["decision"] == "not_applicable" else {"kind": "pending"}),
-        })
-    return definitions, states
+    return definitions
 
 
 def _normalize_plan(plan: dict[str, Any], changed_files: list[dict[str, str]]) -> list[dict[str, Any]]:
@@ -146,7 +141,7 @@ def _normalize_plan(plan: dict[str, Any], changed_files: list[dict[str, str]]) -
             if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not isinstance(item.get("role"), str):
                 raise ValueError(f"A dependency for slice {slice_id} requires a path and role")
             clean_dependencies.append({"path": item["path"].replace("\\", "/"), "role": item["role"].strip()})
-        obligations, states = _obligation_definitions(raw, slice_id)
+        obligations = _obligation_definitions(raw, slice_id)
         version = {"revision": 1, "plan": {
             "paths": paths,
             "dependencies": sorted(clean_dependencies, key=lambda item: (item["path"], item["role"])),
@@ -155,7 +150,7 @@ def _normalize_plan(plan: dict[str, Any], changed_files: list[dict[str, str]]) -
         version["id"] = digest(version)
         normalized.append({
             "id": slice_id, "active_revision": 1, "versions": [version],
-            "obligations": states, "exports": [], "results": [],
+            "exports": [], "results": [],
         })
     missing = expected.difference(assigned)
     if missing:
@@ -213,11 +208,103 @@ def _ensure_follow_up(case: dict) -> None:
     }
 
 
-def _pending(session: dict[str, Any], *, settling: tuple[str, ...] = ()) -> list[str]:
+def _check_attempt(session: dict, bundle_id: str, result_digest: str) -> None:
+    if "authorization" not in session:
+        return
+    attempts = [c for c in session["calls"] if c["bundle_id"] == bundle_id]
+    if not attempts:
+        raise ValueError("No reserved arc9 call for this bundle.")
+    managed = [c for c in attempts if "response_path" in c]
+    if managed and not any(c.get("result_digest") == result_digest for c in managed):
+        raise ValueError("No matching completed arc9 response for this reserved attempt.")
+
+
+def _obligation_view(part: dict) -> list[dict]:
+    """Plan order is authoritative. Only accepted results can settle required work."""
+    states = {}
+    for definition in _active_version(part)["plan"]["obligations"]:
+        key = definition["id"]
+        if key in states:
+            raise ValueError("Duplicate obligation")
+        if definition["decision"] == "required":
+            states[key] = {"kind": "pending"}
+        elif definition["decision"] == "not_applicable":
+            states[key] = {"kind": "not_applicable", "basis": definition["basis"]}
+        else:
+            raise ValueError("Invalid obligation decision")
+    for result in part["results"]:
+        for item in result["settlements"]:
+            key, evidence = item["id"], item["evidence"]
+            if states.get(key, {}).get("kind") != "pending":
+                raise ValueError(f"Cannot settle obligation {key}")
+            if not isinstance(evidence, str) or not evidence.strip():
+                raise ValueError("A settlement requires evidence")
+            states[key] = {"kind": "settled", "result_id": result["id"], "evidence": evidence}
+    return [{"id": key, "state": state} for key, state in states.items()]
+
+
+def _triage_view(session: dict, result: dict) -> dict:
+    ids = sorted(f["id"] for f in session["findings"] if f["source"]["result_id"] == result["id"])
+    decision = result.get("triage", {})
+    if decision.get("kind") == "no_finding":
+        if (ids or "finding_ids" in decision or not isinstance(decision.get("basis"), str)
+                or not decision["basis"].strip()):
+            raise ValueError("Invalid no-finding decision")
+        return decision
+    return {"kind": "findings", "finding_ids": ids} if ids else {"kind": "untriaged"}
+
+
+def _export_view(part: dict, export: dict) -> dict:
+    """A result consumes exactly its own issued bundle."""
+    if export["state"]["kind"] == "issued":
+        for result in part["results"]:
+            if result["bundle_id"] == export["id"]:
+                return {**export, "state": {**export["state"], "kind": "consumed", "result_id": result["id"]}}
+    return export
+
+
+def _stop_view(status: dict) -> dict | None:
+    if status["kind"] != "user_stopped":
+        return None
+    return {"stage": "review", "reason": status["reason"], "at": status["at"]}
+
+
+def _read_facts(data: dict) -> dict:
+    """Remove validated v2.2 projections before giving records to the writer."""
+    for case in data["cases"]:
+        if _review_sessions(case):
+            case.pop("stop", None)
+        for session in _review_sessions(case):
+            for part in session["slices"]:
+                del part["obligations"]
+                for export in part["exports"]:
+                    if export["state"]["kind"] == "consumed":
+                        del export["state"]["result_id"]
+                        export["state"]["kind"] = "issued"
+                for result in part["results"]:
+                    if result["triage"]["kind"] != "no_finding":
+                        del result["triage"]
+    return data
+
+
+def _materialize(view: dict) -> dict:
+    """Restore v2.2 projections on a detached copy for CLI output and persistence."""
+    for part in view["slices"]:
+        part["exports"] = [_export_view(part, export) for export in part["exports"]]
+        part["obligations"] = _obligation_view(part)
+        for result in part["results"]:
+            result["triage"] = _triage_view(view, result)
+    return view
+
+
+def _pending(session: dict, *, settling: tuple[str, ...] = ()) -> list[str]:
     pending = []
-    for slice_ in session["slices"]:
-        pending.extend(item["id"] for item in slice_["obligations"] if item["state"]["kind"] == "pending")
-        pending.extend(item["id"] for item in slice_["results"] if item["triage"]["kind"] == "untriaged")
+    for part in session["slices"]:
+        if not part["results"]:
+            pending.append(f"{part['id']}: independent review")
+        pending.extend(item["id"] for item in _obligation_view(part) if item["state"]["kind"] == "pending")
+        pending.extend(item["id"] for item in part["results"]
+                       if _triage_view(session, item)["kind"] == "untriaged")
     pending.extend(item["id"] for item in session["findings"]
                    if item["state"]["kind"] in OPEN_FINDING_STATES and item["id"] not in settling)
     return pending
@@ -251,7 +338,9 @@ def _validate_session(session: dict[str, Any], pr_url: str) -> list[str]:
             issues.append("Plan digest does not match the active revisions")
     except (KeyError, ValueError):
         issues.append("Invalid slice version")
-    result_sources, obligations, export_sources = {}, {}, {}
+    if not session.get("slices"):
+        issues.append("A session requires at least one slice")
+    result_sources = {}
     for slice_ in session.get("slices", []):
         revisions = {item.get("revision") for item in slice_.get("versions", [])}
         if slice_.get("active_revision") not in revisions or len(revisions) != len(slice_.get("versions", [])):
@@ -260,45 +349,48 @@ def _validate_session(session: dict[str, Any], pr_url: str) -> list[str]:
             body = {"revision": version.get("revision"), "plan": version.get("plan")}
             if version.get("id") != digest(body):
                 issues.append(f"{slice_.get('id')}: invalid plan version ID")
-        export_ids, result_ids = set(), set()
+        consumed = {}
         for export in slice_.get("exports", []):
-            export_ids.add(export.get("id"))
-            export_sources[export.get("id")] = export
             kind = (export.get("state") or {}).get("kind")
             if kind not in {"pending_export", "issued", "consumed", "aborted", "superseded", "legacy_unverified"}:
                 issues.append(f"{slice_.get('id')}: invalid export state")
+            if kind != "consumed" and "result_id" in export["state"]:
+                issues.append("Only a consumed export may reference a result")
+            if kind == "consumed":
+                if export.get("contract_version") != "legacy-v2" and export["slice_revision"] != slice_["active_revision"]:
+                    issues.append("Result belongs to an inactive plan")
+                consumed[export["id"]] = export["state"]["result_id"]
             if export.get("contract_version") != "legacy-v2":
+                if export["session_id"] != session["id"] or export["slice_id"] != slice_["id"]:
+                    issues.append("Export belongs to another session or slice")
                 identity = {key: value for key, value in export.items() if key not in {"id", "state"}}
                 if export.get("id") != digest(identity):
                     issues.append(f"{slice_.get('id')}: invalid export ID")
-        if len(export_ids) != len(slice_.get("exports", [])):
-            issues.append(f"{slice_.get('id')}: duplicate export ID")
-        for result in slice_.get("results", []):
-            result_ids.add(result.get("id"))
-            result_sources[result.get("id")] = slice_.get("id")
-            export = export_sources.get(result.get("bundle_id"))
-            if export is None or export.get("state", {}).get("kind") != "consumed" \
-                    or export["state"].get("result_id") != result.get("id"):
-                issues.append(f"{slice_.get('id')}: result lacks a consumed export")
-            if result.get("triage", {}).get("kind") not in {"untriaged", "no_finding", "findings"}:
-                issues.append(f"{slice_.get('id')}: invalid result triage")
-        if len(result_ids) != len(slice_.get("results", [])):
-            issues.append(f"{slice_.get('id')}: duplicate result ID")
-        for obligation in slice_.get("obligations", []):
-            obligations[obligation.get("id")] = obligation
-            kind = obligation.get("state", {}).get("kind")
-            if kind not in {"pending", "not_applicable", "settled"}:
-                issues.append(f"{obligation.get('id')}: invalid state")
-            if kind == "settled" and obligation["state"].get("result_id") not in result_ids:
-                issues.append(f"{obligation.get('id')}: missing result")
+        if len({item["id"] for item in slice_["exports"]}) != len(slice_["exports"]):
+            issues.append("Duplicate export ID")
+        for result in slice_["results"]:
+            rid = result["id"]
+            body = {key: result[key] for key in ("bundle_id", "result_digest", "settlements")}
+            if not re.fullmatch(r"[0-9a-f]{64}", result["result_digest"]):
+                issues.append("Invalid result digest")
+            _check_attempt(session, result["bundle_id"], result["result_digest"])
+            if rid != digest(body) or rid in result_sources:
+                issues.append("Invalid or duplicate result ID")
+            if consumed.pop(result["bundle_id"], None) != rid:
+                issues.append("Result lacks its own consumed export")
+            result_sources[rid] = (slice_["id"], {entry["id"] for entry in result["settlements"]})
+        if consumed:
+            issues.append("Consumed export lacks a result")
+        if slice_["obligations"] != _obligation_view(slice_):
+            issues.append("Obligations do not match plan and result evidence")
     finding_ids = set()
-    by_result: dict[str, list[str]] = {}
     for finding in session.get("findings", []):
         finding_ids.add(finding.get("id"))
         source = finding.get("source", {})
-        by_result.setdefault(source.get("result_id"), []).append(finding["id"])
-        if result_sources.get(source.get("result_id")) != source.get("slice_id"):
-            issues.append(f"Finding {finding.get('id')} has no matching result")
+        origin, settled = result_sources.get(source.get("result_id"), (None, set()))
+        linked = source.get("obligation_ids")
+        if origin != source.get("slice_id") or not linked or not set(linked).issubset(settled):
+            issues.append(f"Finding {finding.get('id')} has no matching settlement")
         if finding.get("id") != digest(_finding_identity(finding)):
             issues.append(f"Finding {finding.get('id')} has an invalid ID")
         if finding.get("channel") == "technical":
@@ -336,24 +428,25 @@ def _validate_session(session: dict[str, Any], pr_url: str) -> list[str]:
             "prepared", "approved", "publication_unknown", "published",
         }:
             issues.append(f"Private finding {finding.get('id')} cannot be published")
-        for obligation_id in source.get("obligation_ids", []):
-            state = (obligations.get(obligation_id) or {}).get("state", {})
-            if state.get("kind") != "settled" or state.get("result_id") != source.get("result_id"):
-                issues.append(f"Finding {finding.get('id')} references an unrelated obligation")
-    if len(finding_ids) != len(session.get("findings", [])):
+    if len(finding_ids) != len(session["findings"]):
         issues.append("Duplicate finding ID")
-    for slice_ in session.get("slices", []):
-        for result in slice_.get("results", []):
-            triage = result["triage"]
-            expected_ids = by_result.get(result["id"], [])
-            if (bool(expected_ids) != (triage["kind"] == "findings")
-                    or sorted(expected_ids) != sorted(triage.get("finding_ids", []))):
+    for part in session["slices"]:
+        for result in part["results"]:
+            if result["triage"] != _triage_view(session, result):
                 issues.append(f"Invalid findings for result {result['id']}")
     pending = _pending(session)
     if status.get("kind") == "completed" and pending:
         issues.append("Completed session has pending work")
-    if status.get("kind") == "user_stopped" and not pending:
-        issues.append("Stopped session must retain pending work")
+    if status.get("kind") == "user_stopped" and (
+        not isinstance(status.get("reason"), str) or not status["reason"].strip() or not status.get("at")
+    ):
+        issues.append("Missing stop decision")
+    # user_stop checks pending work at the time of the decision. Reconciliation
+    # can later resolve the final delivery without resuming a stopped review.
+    if status.get("kind") == "user_stopped" and not pending and not any(
+        finding["state"]["kind"] in {"published", "legacy_published"} for finding in session["findings"]
+    ):
+        issues.append("Stopped session has neither pending work nor a resolved publication")
     return issues
 
 
@@ -418,10 +511,20 @@ def validate_registry(data: Any) -> list[dict[str, str]]:
             if not isinstance(sessions, list) or not sessions:
                 issues.append({"field": f"{prefix}.review.sessions", "message": "Expected a nonempty array"})
                 continue
-            for message in sum((_validate_session(session, key) for session in sessions), []):
-                issues.append({"field": f"{prefix}.review.sessions", "message": message})
+            prior_count = len(issues)
+            for session in sessions:
+                try:
+                    messages = _validate_session(session, key)
+                except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                    messages = [f"Invalid session record: {exc}"]
+                for message in messages:
+                    issues.append({"field": f"{prefix}.review.sessions", "message": message})
+            if len(issues) != prior_count:
+                continue
             try:
-                _session(case)
+                expected_stop = _stop_view(_session(case)["status"])
+                if case.get("stop") != expected_stop:
+                    issues.append({"field": f"{prefix}.stop", "message": "Stop does not match current session"})
             except ValueError as exc:
                 issues.append({"field": f"{prefix}.review.current_session_id", "message": str(exc)})
         try:
@@ -474,14 +577,40 @@ class ReviewStore:
 
     def __init__(self, workspace: Workspace):
         self.workspace = workspace
-        self.data = load_registry(workspace)
-        self.generation = self.data.get("generation", 0)
+        self._data = _read_facts(load_registry(workspace))
+        self.generation = self._data.get("generation", 0)
 
-    def current(self, pr_url: str) -> dict[str, Any]:
-        return _session(self.case(pr_url))
+    @property
+    def data(self) -> dict:
+        return {key: ([self._case_view(case) for case in value] if key == "cases" else deepcopy(value))
+                for key, value in self._data.items()}
 
-    def active(self, pr_url: str) -> dict[str, Any]:
-        session = self.current(pr_url)
+    @staticmethod
+    def _case_view(case: dict) -> dict:
+        view = deepcopy(case)
+        for session in _review_sessions(view):
+            _materialize(session)
+        if _review_sessions(view):
+            stop = _stop_view(_session(view)["status"])
+            if stop is not None:
+                view["stop"] = stop
+        return view
+
+    def case(self, pr_url: str) -> dict | None:
+        case = self._case(pr_url)
+        return self._case_view(case) if case else None
+
+    def current(self, pr_url: str) -> dict:
+        return _materialize(deepcopy(self._current(pr_url)))
+
+    def active(self, pr_url: str) -> dict:
+        return _materialize(deepcopy(self._active(pr_url)))
+
+    def _current(self, pr_url: str) -> dict[str, Any]:
+        return _session(self._case(pr_url))
+
+    def _active(self, pr_url: str) -> dict[str, Any]:
+        session = self._current(pr_url)
         if session["status"]["kind"] != "reviewing":
             raise ValueError("Expected an active review")
         return session
@@ -490,9 +619,9 @@ class ReviewStore:
         with self.workspace.locked():
             refresh_views(self.workspace, load_registry(self.workspace))
 
-    def case(self, pr_url: str, *, create: bool = False) -> dict[str, Any] | None:
+    def _case(self, pr_url: str, *, create: bool = False) -> dict[str, Any] | None:
         key = normalize_pr_url(pr_url)
-        for case in self.data["cases"]:
+        for case in self._data["cases"]:
             if normalize_pr_url(case["pr_url"]) == key:
                 return case
         if not create:
@@ -501,18 +630,18 @@ class ReviewStore:
             "pr_url": key, "review_number": None, "lifecycle": None,
             "review": {"kind": "sessions", "current_session_id": None, "sessions": []},
         }
-        self.data["cases"].append(case)
+        self._data["cases"].append(case)
         return case
 
     def save(self) -> None:
-        issues = validate_registry(self.data)
+        output = self.data
+        issues = validate_registry(output)
         if issues:
             raise ValueError("Invalid update: " + "; ".join(f"{x['field']} {x['message']}" for x in issues))
         with self.workspace.locked():
             current = load_registry(self.workspace)
             if current.get("generation", 0) != self.generation:
                 raise ValueError("Concurrent registry update. Reload and try again")
-            output = deepcopy(self.data)
             output["generation"] = self.generation + 1
             output["cases"] = sorted(output["cases"], key=lambda item: (
                 item.get("review_number") is None, item.get("review_number") or 0, item["pr_url"]
@@ -520,7 +649,7 @@ class ReviewStore:
             output["updated_at"] = datetime.now(timezone.utc).isoformat()
             check_view_targets(self.workspace)
             self.workspace.replace_generated(REGISTRY, as_json(output))
-            self.data, self.generation = output, output["generation"]
+            self._data, self.generation = _read_facts(deepcopy(output)), output["generation"]
             try:
                 refresh_views(self.workspace, output)
             except (OSError, ValueError) as exc:
@@ -530,7 +659,7 @@ class ReviewStore:
                    review_number: int | None = None) -> dict[str, Any]:
         if stage not in {"screen", "dedup"} or not reason.strip():
             raise ValueError("Provide the screening stage and reason")
-        case = self.case(pr_url, create=True)
+        case = self._case(pr_url, create=True)
         if case["review"]["kind"] == "legacy_unknown" or _review_sessions(case) or public_comments(case):
             raise ValueError("Cannot screen out an existing review")
         case.update(review_number=review_number or case.get("review_number"),
@@ -547,7 +676,7 @@ class ReviewStore:
         files = _changed_files(changed_files)
         slices = _normalize_plan(plan, files)
         wanted = session_id(pr_url, base, head, files)
-        case = self.case(pr_url, create=True)
+        case = self._case(pr_url, create=True)
         if case["review"].get("kind") != "sessions":
             if case["review"].get("kind") != "screened_out" or public_comments(case):
                 raise ValueError("Cannot start a session for this case")
@@ -561,7 +690,7 @@ class ReviewStore:
                     raise ValueError("Cannot reuse a superseded session")
                 if existing["plan_digest"] != digest(_plan_identity(slices)):
                     raise ValueError("The same snapshot already has a different plan")
-                return existing
+                return _materialize(deepcopy(existing))
         current_id = case["review"].get("current_session_id")
         if current_id:
             previous = _session(case, current_id)
@@ -581,11 +710,11 @@ class ReviewStore:
         case["review_number"] = review_number or case.get("review_number")
         case.pop("stop", None)
         self.save()
-        return session
+        return _materialize(deepcopy(session))
 
     def renew_authorization(self, pr_url: str, grant: dict) -> dict:
         """Replace approval terms on this revision without resetting the spent count."""
-        session = self.active(pr_url)
+        session = self._active(pr_url)
         previous = session.get("authorization")
         if not previous or any(p["user_event"] == grant["user_event"]
                                for p in [previous, *session.get("prior_authorizations", [])]):
@@ -602,7 +731,7 @@ class ReviewStore:
     def reserve_call(self, pr_url: str, slice_id: str, bundle_id: str, settings: dict,
                      *, timeout_seconds: int | None = None) -> tuple[dict, bytes]:
         """Commit one attempt and return the exact checked bytes, never a path to reread."""
-        session = self.active(pr_url)
+        session = self._active(pr_url)
         grant = session.get("authorization")
         if not grant or grant["arc9"] != settings:
             raise ValueError("Missing authorization or changed arc9 settings. Ask again.")
@@ -610,7 +739,7 @@ class ReviewStore:
             raise ValueError("Authorized arc9 call limit reached.")
         current = _slice(session, slice_id)
         export = next((i for i in current["exports"] if i["id"] == bundle_id), None)
-        if not export or export["state"]["kind"] != "issued":
+        if not export or _export_view(current, export)["state"]["kind"] != "issued":
             raise ValueError("An issued bundle is required.")
         path = self.workspace.material(export["output"])
         payload = path.read_bytes()
@@ -639,7 +768,7 @@ class ReviewStore:
 
     def record_answer(self, pr_url: str, receipt: dict, result: dict) -> None:
         """Bind the checked response to its reservation before allowing settlements."""
-        session = self.active(pr_url)
+        session = self._active(pr_url)
         index = receipt["index"] - 1
         if not 0 <= index < len(session["calls"]):
             raise ValueError("This attempt does not belong to the active session.")
@@ -653,10 +782,7 @@ class ReviewStore:
 
     def reserve_export(self, pr_url: str, slice_id: str, materials: dict[str, Any], output: Path,
                        *, max_bytes: int = 500_000) -> dict[str, Any]:
-        case, output = self.case(pr_url), self.workspace.material(output)
-        session = _session(case)
-        if session["status"]["kind"] != "reviewing":
-            raise ValueError("Export requires an active review")
+        session, output = self._active(pr_url), self.workspace.material(output)
         slice_ = _slice(session, slice_id)
         if len(material_bytes(materials)) > max_bytes:
             raise ValueError("Slice too large. Replan without truncating")
@@ -668,8 +794,8 @@ class ReviewStore:
         }
         compatible = [item for item in slice_["exports"] if all(item.get(key) == value for key, value in base.items())]
         for export in reversed(compatible):
-            if export["state"]["kind"] in {"pending_export", "issued", "consumed"}:
-                return export
+            if export["state"]["kind"] in {"pending_export", "issued"}:
+                return deepcopy(_export_view(slice_, export))
         attempt = max((item.get("attempt", 0) for item in compatible), default=0) + 1
         identity = {**base, "attempt": attempt}
         export = {"id": digest(identity), **identity, "state": {"kind": "pending_export"}}
@@ -678,11 +804,13 @@ class ReviewStore:
         return export
 
     def finalize_export(self, pr_url: str, slice_id: str, bundle_id: str, output: Path) -> dict[str, Any]:
-        session = self.active(pr_url)
+        session = self._active(pr_url)
         slice_ = _slice(session, slice_id)
         export = next((item for item in slice_["exports"] if item["id"] == bundle_id), None)
-        if export is not None and export["state"]["kind"] == "consumed":
-            return export
+        if export is not None:
+            view = _export_view(slice_, export)
+            if view["state"]["kind"] == "consumed":
+                return deepcopy(view)
         if export is None or export["state"]["kind"] not in {"pending_export", "issued"}:
             raise ValueError("Expected a pending export")
         output = self.workspace.material(output)
@@ -698,13 +826,13 @@ class ReviewStore:
         export["state"] = {"kind": "issued", "output_sha256": file_sha256(output)}
         for previous in slice_["exports"]:
             if (previous["id"] != export["id"] and previous["slice_revision"] == export["slice_revision"]
-                    and previous["state"]["kind"] == "issued"):
+                    and _export_view(slice_, previous)["state"]["kind"] == "issued"):
                 previous["state"] = {"kind": "superseded", "replacement_id": export["id"]}
         self.save()
         return export
 
     def abort_export(self, pr_url: str, slice_id: str, bundle_id: str, reason: str) -> dict[str, Any]:
-        session = self.active(pr_url)
+        session = self._active(pr_url)
         export = next((item for item in _slice(session, slice_id)["exports"] if item["id"] == bundle_id), None)
         if export is None or export["state"]["kind"] != "pending_export":
             raise ValueError("Only pending exports can be aborted")
@@ -713,7 +841,7 @@ class ReviewStore:
         return export
 
     def revise_plan(self, pr_url: str, plan: dict[str, Any]) -> dict[str, Any]:
-        session = self.active(pr_url)
+        session = self._active(pr_url)
         replacement = _normalize_plan(plan, session["changed_files"])
         current_by_id = {x["id"]: x for x in session["slices"]}
         replacement_by_id = {x["id"]: x for x in replacement}
@@ -726,16 +854,13 @@ class ReviewStore:
                 continue
             live_exports = [item for item in current["exports"] if item["slice_revision"] == current["active_revision"]
                             and item["state"]["kind"] != "aborted"]
-            if live_exports or current["results"] or any(
-                finding["source"]["slice_id"] == slice_id for finding in session["findings"]
-            ):
+            if live_exports or current["results"]:
                 raise ValueError(f"Slice {slice_id} has issued materials")
             revision = current["active_revision"] + 1
             version = {"revision": revision, "plan": deepcopy(incoming_plan)}
             version["id"] = digest(version)
             current["versions"].append(version)
             current["active_revision"] = revision
-            current["obligations"] = deepcopy(replacement_by_id[slice_id]["obligations"])
             changed.append({"slice_id": slice_id, "revision": revision})
         if changed:
             session["plan_digest"] = digest(_plan_identity(session["slices"]))
@@ -744,59 +869,44 @@ class ReviewStore:
 
     def ingest(self, pr_url: str, slice_id: str, bundle_id: str, result: dict[str, Any],
                settlements: list[dict[str, str]]) -> dict[str, Any]:
-        session = self.active(pr_url)
+        session = self._active(pr_url)
         slice_ = _slice(session, slice_id)
         export = next((item for item in slice_["exports"] if item["id"] == bundle_id), None)
-        if export is None or export["state"]["kind"] not in {"issued", "consumed"}:
+        if export is None or export["state"]["kind"] != "issued":
             raise ValueError("No issued bundle for this session and slice")
-        if "authorization" in session:
-            attempts = [c for c in session["calls"] if c["bundle_id"] == bundle_id]
-            if not attempts:
-                raise ValueError("No reserved arc9 call for this bundle.")
-            managed = [c for c in attempts if "response_path" in c]
-            if managed and not any(c.get("result_digest") == digest(result) for c in managed):
-                raise ValueError("No matching completed arc9 response for this reserved attempt.")
+        result_digest = digest(result)
+        _check_attempt(session, bundle_id, result_digest)
         actual_hash = (result.get("snapshot") or {}).get("materials_sha256")
         if (result.get("status") != "completed" or actual_hash != export["materials_sha256"]
                 or not isinstance(result.get("answer"), str) or not result["answer"].strip()):
             raise ValueError("arc9 result does not match the issued materials")
-        obligations = {item["id"]: item for item in slice_["obligations"]}
         normalized = []
         for item in settlements:
-            obligation = obligations.get(item.get("id"))
-            if obligation is None or any(prior["id"] == item.get("id") for prior in normalized):
-                raise ValueError(f"Cannot settle obligation {item.get('id')}")
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                raise ValueError("A settlement requires an obligation ID")
             evidence = item.get("evidence")
-            if not isinstance(evidence, str) or not evidence.strip():
-                raise ValueError("A settlement requires evidence")
-            normalized.append({"id": obligation["id"], "evidence": evidence.strip()})
-        body = {"bundle_id": bundle_id, "result_digest": digest(result), "settlements": normalized}
+            normalized.append({"id": item["id"], "evidence": evidence.strip() if isinstance(evidence, str) else ""})
+        body = {"bundle_id": bundle_id, "result_digest": result_digest, "settlements": normalized}
         record_id = digest(body)
         existing = next((item for item in slice_["results"] if item["id"] == record_id), None)
         if existing is not None:
             # A previous write may have succeeded before its caller got the receipt.
-            return existing
-        if export["state"]["kind"] == "consumed":
+            return deepcopy({**existing, "triage": _triage_view(session, existing)})
+        if _export_view(slice_, export)["state"]["kind"] == "consumed":
             raise ValueError("A different result already consumed this bundle")
-        for item in normalized:
-            if obligations[item["id"]]["state"]["kind"] != "pending":
-                raise ValueError(f"Cannot settle obligation {item['id']}")
-        record = {"id": record_id, **body, "triage": {"kind": "untriaged"}}
-        slice_["results"].append(record)
-        export["state"] = {"kind": "consumed", "result_id": record_id,
-                           "output_sha256": export["state"]["output_sha256"]}
-        for item in normalized:
-            obligations[item["id"]]["state"] = {
-                "kind": "settled", "evidence": item["evidence"], "result_id": record_id,
-            }
+        record = {"id": record_id, **body}
+        updated = [*slice_["results"], record]
+        # Validate the proposed set before changing the live session.
+        _obligation_view({**slice_, "results": updated})
+        slice_["results"] = updated
         self.save()
-        return record
+        return {**record, "triage": _triage_view(session, record)}
 
     def triage_no_finding(self, pr_url: str, slice_id: str, result_id: str, *, basis: str,
                           referred: bool = False) -> dict[str, Any]:
-        case, session = self.case(pr_url), self.active(pr_url)
+        case, session = self._case(pr_url), self._active(pr_url)
         result = _result(_slice(session, slice_id), result_id)
-        if result["triage"]["kind"] != "untriaged":
+        if _triage_view(session, result)["kind"] != "untriaged":
             raise ValueError("Result already triaged")
         if not basis.strip():
             raise ValueError("Explain why the result has no finding")
@@ -811,15 +921,14 @@ class ReviewStore:
                     *, report: dict[str, Any], channel: str) -> dict[str, Any]:
         if channel not in {"technical", "public"}:
             raise ValueError("Stop and consult the official private reporting channel.")
-        session = self.active(pr_url)
+        session = self._active(pr_url)
         if channel == "technical":
             report = technical_evidence(report, normalize_pr_url(pr_url), session)
-        slice_, result = _slice(session, slice_id), _result(_slice(session, slice_id), result_id)
-        settled = {item["id"] for item in slice_["obligations"] if item["state"]["kind"] == "settled"
-                   and item["state"]["result_id"] == result_id}
+        result = _result(_slice(session, slice_id), result_id)
+        settled = {item["id"] for item in result["settlements"]}
         if not obligation_ids or not set(obligation_ids).issubset(settled):
             raise ValueError("Obligations do not belong to this result")
-        if result["triage"]["kind"] == "no_finding":
+        if "triage" in result:
             raise ValueError("Result already marked as no finding")
         identity = {
             "source": {"slice_id": slice_id, "result_id": result_id,
@@ -832,15 +941,16 @@ class ReviewStore:
         existing = next((item for item in session["findings"] if item["id"] == finding["id"]), None)
         if existing is None:
             session["findings"].append(finding)
-            ids = [] if result["triage"]["kind"] == "untriaged" else list(result["triage"]["finding_ids"])
-            result["triage"] = {"kind": "findings", "finding_ids": sorted(set(ids + [finding["id"]]))}
             self.save()
             return finding
-        return existing
+        return deepcopy(existing)
 
     def check_preparation(self, pr_url: str, finding_id: str, report: dict) -> dict:
+        return deepcopy(self._check_preparation(pr_url, finding_id, report))
+
+    def _check_preparation(self, pr_url: str, finding_id: str, report: dict) -> dict:
         """Reject an unrelated finding before replay and again when committing the draft."""
-        session = self.active(pr_url)
+        session = self._active(pr_url)
         finding = _finding(session, finding_id)
         if finding["channel"] not in {"technical", "public"}:
             raise ValueError("Private findings cannot be prepared for publication")
@@ -855,7 +965,7 @@ class ReviewStore:
 
     def prepare(self, pr_url: str, finding_id: str, *, report: dict[str, Any], draft: str,
                 snapshot: dict[str, Any], replay: dict[str, Any]) -> dict[str, Any]:
-        finding = self.check_preparation(pr_url, finding_id, report)
+        finding = self._check_preparation(pr_url, finding_id, report)
         if not draft.strip() or (finding["channel"] == "technical" and report["comment"]["draft"] != draft):
             raise ValueError("Draft does not match the report")
         body = {"finding_id": finding_id, "report": report, "draft": draft,
@@ -867,7 +977,7 @@ class ReviewStore:
 
     def approve_prepared(self, pr_url: str, finding_id: str, prepared_id: str,
                          *, user_event: dict[str, str]) -> dict[str, Any]:
-        finding = _finding(self.active(pr_url), finding_id)
+        finding = _finding(self._active(pr_url), finding_id)
         state = finding["state"]
         if state["kind"] != "prepared" or state["artifact"]["id"] != prepared_id:
             raise ValueError("Only the currently displayed draft can be approved")
@@ -880,22 +990,24 @@ class ReviewStore:
         return approval
 
     def approved_artifact(self, pr_url: str, finding_id: str) -> dict[str, Any]:
-        state = _finding(self.active(pr_url), finding_id)["state"]
-        if state["kind"] != "approved":
+        finding = _finding(self._active(pr_url), finding_id)
+        return deepcopy(self._approved(finding)["artifact"])
+
+    @staticmethod
+    def _approved(finding: dict) -> dict:
+        if finding["state"]["kind"] != "approved":
             raise ValueError("Missing explicit approval")
-        return deepcopy(state["artifact"])
+        return finding["state"]
 
     def begin_publish(self, pr_url: str, finding_id: str, *, snapshot: dict[str, Any], author: str) -> dict[str, Any]:
-        case, finding = self.case(pr_url), _finding(self.active(pr_url), finding_id)
+        case, finding = self._case(pr_url), _finding(self._active(pr_url), finding_id)
         for session in _review_sessions(case):
             for other in session["findings"]:
                 if other["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}:
                     raise ValueError("Reconcile the pending publication first")
-        state = finding["state"]
-        if state["kind"] != "approved":
-            raise ValueError("Missing explicit approval")
+        state = self._approved(finding)
         if finding["channel"] == "technical":
-            require_public_policy(self.active(pr_url), state["artifact"]["report"])
+            require_public_policy(self._active(pr_url), state["artifact"]["report"])
         if digest(snapshot) != digest(state["artifact"]["snapshot"]):
             raise ValueError("PR changed. Prepare and approve again")
         if not isinstance(author, str) or not author.strip():
@@ -908,9 +1020,14 @@ class ReviewStore:
         self.save()
         return attempt
 
-    def pending_publication(self, pr_url: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    def pending_publication(self, pr_url: str) -> tuple[dict, dict]:
+        session, finding = self._pending_publication(pr_url)
+        view = _materialize(deepcopy(session))
+        return view, _finding(view, finding["id"])
+
+    def _pending_publication(self, pr_url: str) -> tuple[dict[str, Any], dict[str, Any]]:
         found = []
-        for session in _review_sessions(self.case(pr_url)):
+        for session in _review_sessions(self._case(pr_url)):
             for finding in session["findings"]:
                 if finding["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}:
                     found.append((session, finding))
@@ -920,8 +1037,8 @@ class ReviewStore:
 
     def confirm_publish(self, pr_url: str, finding_id: str, comment_url: str,
                         *, recorded_at: str | None = None) -> dict[str, Any]:
-        case = self.case(pr_url)
-        session, finding = self.pending_publication(pr_url)
+        case = self._case(pr_url)
+        session, finding = self._pending_publication(pr_url)
         if finding["id"] != finding_id:
             raise ValueError("No matching publication attempt")
         prefix = normalize_pr_url(pr_url) + "#issuecomment-"
@@ -945,8 +1062,8 @@ class ReviewStore:
     def record_manual_comment(self, pr_url: str, url: str, *, author: str, body_digest: str,
                               discussion_digest: str, finding_ids: list[str], close: bool) -> dict:
         """Link a verified external post and settle only the selected findings in one save."""
-        case = self.case(pr_url)
-        session = self.current(pr_url)
+        case = self._case(pr_url)
+        session = self._current(pr_url)
         if session["status"]["kind"] not in {"reviewing", "completed"}:
             raise ValueError("Expected an active or completed review")
         if any(f["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}
@@ -963,7 +1080,7 @@ class ReviewStore:
                 if session["status"]["kind"] != "completed":
                     raise ValueError("Finish remaining review work before archiving")
                 self.update_lifecycle(pr_url, next_action="none", outcome="closed")
-            return existing
+            return deepcopy(existing)
 
         now = datetime.now(timezone.utc).isoformat()
         selected = [_finding(session, fid) for fid in ids]
@@ -975,7 +1092,7 @@ class ReviewStore:
                 raise ValueError("Cannot link this finding to a manual comment")
         if (close or not ids) and _pending(session, settling=tuple(ids)):
             raise ValueError("Finish remaining review work before archiving or recording an unlinked comment")
-        if private_referral_only(case):
+        if private_referral_only(self._case_view(case)):
             raise ValueError("Cannot record a public comment on a private referral")
 
         for finding in selected:
@@ -999,7 +1116,7 @@ class ReviewStore:
     def dispose(self, pr_url: str, finding_id: str, disposition: str) -> dict[str, Any]:
         if disposition not in {"withdrawn", "fixed_before_publication", "kept_private"}:
             raise ValueError("Invalid disposition")
-        case, finding = self.case(pr_url), _finding(self.active(pr_url), finding_id)
+        case, finding = self._case(pr_url), _finding(self._active(pr_url), finding_id)
         if finding["state"]["kind"] not in {"open", "prepared", "approved", "legacy_prepared_unapproved"}:
             raise ValueError("Finding cannot be disposed")
         finding["state"] = {"kind": "disposed", "disposition": disposition,
@@ -1009,27 +1126,27 @@ class ReviewStore:
         return finding
 
     def complete(self, pr_url: str) -> dict[str, Any]:
-        case, session = self.case(pr_url), self.current(pr_url)
+        case, session = self._case(pr_url), self._current(pr_url)
         if session["status"]["kind"] == "completed":
-            return session
+            return _materialize(deepcopy(session))
         if not _maybe_complete(case):
             raise ValueError("Unfinished review: " + ", ".join(_pending(session)))
         self.save()
-        return session
+        return _materialize(deepcopy(session))
 
     def user_stop(self, pr_url: str, *, reason: str) -> dict[str, Any]:
-        case, session = self.case(pr_url), self.active(pr_url)
-        if session["status"]["kind"] != "reviewing" or not _pending(session):
+        session = self._active(pr_url)
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("Explain why the review stopped")
+        if not _pending(session):
             raise ValueError("No pending work. Complete the session")
         session["status"] = {"kind": "user_stopped", "at": datetime.now(timezone.utc).isoformat(),
                              "reason": reason.strip()}
-        case["stop"] = {"stage": "review", "reason": reason.strip(),
-                        "at": session["status"]["at"]}
         self.save()
-        return session
+        return _materialize(deepcopy(session))
 
     def update_lifecycle(self, pr_url: str, **changes: str) -> dict[str, Any]:
-        case = self.case(pr_url)
+        case = self._case(pr_url)
         if case is None or not public_comments(case):
             raise ValueError("No case with a public comment")
         lifecycle = dict(case.get("lifecycle") or {})
@@ -1038,7 +1155,7 @@ class ReviewStore:
             if lifecycle.get(field) not in allowed:
                 raise ValueError(f"Invalid lifecycle.{field}")
         if (lifecycle["next_action"] == "none" or lifecycle["outcome"] == "closed") and _review_sessions(case):
-            if self.current(pr_url)["status"]["kind"] == "reviewing":
+            if self._current(pr_url)["status"]["kind"] == "reviewing":
                 raise ValueError("Finish remaining review work before archiving")
         case["lifecycle"] = lifecycle
         self.save()
