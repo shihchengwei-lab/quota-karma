@@ -1,6 +1,6 @@
 # Quota Karma · Product specification
 
-**Quota Karma v0.1.0 · Updated December 17, 2026**
+**Quota Karma v0.1.0 · Updated December 18, 2026**
 
 **Mission.** Use spare AI capacity to create verifiable value for open source, within the contributor's ability to take responsibility and with respect for maintainers' time.
 
@@ -31,12 +31,10 @@ Planned work adds no commands, permissions or acceptance requirements to the cur
 
 These principles guide both review and future contribution work. The release rules below define what the tool can do today.
 
-1. **Respect maintainers' time.** Weigh the benefit to users against the effort to review, verify, integrate and maintain the result. Ask [what decision the evidence would change](#filtering-for-usefulness). When the answer is unclear, stopping without a public message is a valid outcome.
-2. **Limit claims to the evidence.** State what was observed, under which conditions, and what could overturn the conclusion. A [reproducible result](#independent-review-and-verification) establishes behavior under those conditions. Frequency, impact and responsibility each need their own evidence.
-3. **Give decisions to the people who bear responsibility.** The project sets participation rules. The contributor chooses work they can explain, verify and follow through on. [Tools enforce limits and models assess evidence](#review-responsibilities). Neither can fulfill an obligation the project assigns to a person.
-4. **Choose the smallest contribution that stands on its own.** A contribution is complete when it gives maintainers enough evidence to make the next decision. A reproducible example may settle which path to investigate while the issue stays open. If code is needed, keep the change and its tests together. [Split work](docs/specs/contribution.md#choose-what-one-pr-should-deliver) only when each part can be verified independently and still helps if work stops there.
-5. **Keep independent facts separate.** A maintainer can adopt a test that rules out a suspected defect. An independent fix can corroborate a finding without establishing that the review prompted it. Preserve both conclusions in [follow-up](#close-the-review) and [attribution](docs/specs/attribution.md).
-6. **Make external actions traceable.** Tie each [authorized review](#one-review-one-authorization) and [outgoing message](#approve-and-verify-delivery) to its scope, evidence, approval and observed outcome. Use the [private case record](docs/architecture.md#state-and-execution) to resume work and resolve uncertainty before repeating an action.
+1. **Match effort to the value of the decision.** Ask [what someone would do differently](#filtering-for-usefulness) given each plausible result. Start with the least costly useful check. Expand only when the likely benefit justifies the contributor's effort and the maintainer's time to verify, integrate and maintain the result. Stopping without posting is a valid outcome.
+2. **Limit claims to what the evidence establishes.** State the observation, its conditions and what could overturn it. Verify the behavior along the path the claim covers. A [reproduction](#independent-review-and-verification) alone establishes neither frequency nor impact. Assess technical correctness, responsibility and [adoption](docs/specs/attribution.md) separately.
+3. **Keep decisions with those responsible for them.** Projects set participation rules and design priorities. Contributors choose work they can explain, verify and follow through on, authorize spending and decide what to publish. [Models assess evidence and tools enforce limits](#review-responsibilities). Neither can fulfill a personal obligation.
+4. **Make consequential actions traceable.** Connect each [authorized review](#one-review-one-authorization) and [external action](#approve-and-verify-delivery) to its scope, evidence, approval, actual execution and observed result. Use the [private record](docs/architecture.md#state-and-execution) to distinguish an attempt from its outcome and resolve uncertainty before repeating it.
 
 ### Choose the arc9 review
 
@@ -197,11 +195,10 @@ Keep detailed operational instructions in the core workflow documents. Reflect t
 
 ## Maintaining this specification
 
-**Start with the decision a new case would change.** Apply the existing principles and the relevant workflow first. If they already give a clear answer, record the decision in the private case history. Add a public example only when it clarifies a recurring ambiguity and can be shared safely.
+Keep three levels distinct. Principles guide judgment across tasks. Decision rules specify what to do when the principles alone leave a consequential choice open. Validation cases show how the rules apply and introduce no obligations of their own.
 
-Change a requirement only when the current rules leave a material decision unresolved, conflict with one another or lead to a decision that evidence shows is wrong.
-
-1. **Explain the gap.** Identify the decision, the evidence that exposed it and the principle involved. If the principle itself fails, revise it and check every dependent rule.
-2. **Put the rule where it belongs.** Keep shared decisions here, operational steps in the relevant workflow, enforcement details in the [architecture](docs/architecture.md) and adjustable preferences in [strategies](strategies/default.md). Link to the authoritative rule instead of copying it. Keep personal exclusions and case records private.
-3. **Check both sides of the boundary.** Describe a case whose outcome should change and a nearby case whose outcome should stay the same. For example, a matching fix that predates a comment rules out inferred adoption. A later test explicitly credited to that comment still counts as direct adoption.
-4. **Preserve the release boundary.** Label proposals as planned until implemented and verified. Check affected guidance, links and [release criteria](docs/release.md). Keep published snapshots tied to their original definitions and dates.
+1. **Derive the answer first.** Name the decision and apply the existing principles and workflow. If the answer is clear and correct, keep the case in the private history. Publish a safe, representative [validation case](docs/specs/contribution.md#validation-cases) only to clarify a recurring ambiguity.
+2. **Change the smallest rule that resolves the gap.** Identify the missing, conflicting or incorrect decision, the principle involved and the evidence for changing it. If the principle itself fails, revise it and check every dependent rule. When several rules rely on the same judgment, state it once. Remove a rule only if the remaining text still determines the same outcome, including exceptions. Keep authorization, safety, irreversible actions and machine-enforced limits explicit even when derivable.
+3. **Keep one source for each decision.** Put shared rules here, proposal-specific decisions in the linked plans, operational steps in workflows, enforcement in the [architecture](docs/architecture.md) and preferences in [strategies](strategies/default.md). Link to the source. Keep personal exclusions and case records private.
+4. **Check both sides of the boundary.** Pair a case that should change with a nearby case that should stay the same. For consolidation, verify both outcomes stay the same. See the [attribution cases](docs/specs/attribution.md#validation-cases).
+5. **Preserve the release boundary.** Keep proposals planned until implemented and verified. Check affected guidance, links and [release criteria](docs/release.md). Preserve published snapshots with their original definitions and dates.

@@ -2,43 +2,45 @@
 
 [Proposal status and release scope](../../SPEC.md#contribution-mode-planned) · [Product principles](../../SPEC.md#product-principles)
 
-This mode would help a contributor answer one open question in an existing issue or prepare one PR. Record issue contributions, authored PRs and reviews of others' PRs separately. Link related work without counting an issue reply as a PR or a review.
+Planned, outside v0.1.0. Help a contributor answer one open question in an existing issue or prepare one PR. Link related work but record issue replies, authored PRs and reviews of others' PRs separately.
 
-## Choose work the project wants
+## Decision rules
+
+### Choose work the project wants
+
+Screen for the contributor's goal before investigating. For an issue reply, identify the open question. For a PR, verify that the project accepts changes from this contributor and that a useful change can stand alone. For reviews, use [PR selection](../../SPEC.md#picking-a-pr). Ask before switching tasks or goals.
 
 Start with a concrete, maintainer-backed request. By default, leave `good first issue` tasks for newcomers, even when they also carry `help wanted`. Contributors looking for a first issue can opt in.
 
 Apply the [activity and policy checks](../../SPEC.md#picking-a-pr) to the target project. Read the issue discussion, linked decisions and recent changes on the default branch. Check for informal claims, open PRs, shipped fixes and plans to retire the affected feature. If only part of a request remains, assess that part on its own.
 
-Before recommending an issue, check the entire proposed workflow against the project's rules and the contributor's abilities. Include public claims, research, implementation, tests, documentation, commit messages, PR descriptions, disclosure, signatures and replies. A contributor who can verify a guide may still be unable to perform a required personal code review. Skip work that depends on an obligation the contributor cannot meet.
+Before recommending work, check the entire proposed workflow against both the project's rules and the contributor's ability to explain, verify and follow through on it. Include public claims, research, implementation, tests, documentation, commit messages, PR descriptions, disclosure, signatures and replies. Skip work requiring personal review or other commitments the contributor cannot fulfill.
 
 Answer three questions in plain language before recommending work.
 
-1. **Who still needs this?** Cite dated evidence specific to the request. For an older issue, look for fresh evidence such as a renewed request from a maintainer, recurring user reports or a current project rule that the affected example still violates. An open issue, a `help wanted` label, a TODO or activity elsewhere in the project is insufficient on its own.
-2. **What would improve?** Describe a concrete problem and how to verify the improvement. Examples include a documented command that fails on a supported version, a recurring test failure or a test that misses a known regression.
-3. **Is it worth the maintainer's time?** Weigh the expected benefit against the work of reviewing, verifying and maintaining the change. Prefer a focused change with a clear acceptance check. Skip work that requires reopening a design decision or expanding guidance for a retiring feature unless there is a current need for it.
+1. **Who still needs this?** Cite dated evidence specific to the request. Older requests need fresh support. An open issue, label, TODO or activity elsewhere is insufficient.
+2. **What would improve?** Describe the problem, the decision missing evidence could change and how to verify the improvement.
+3. **Why this candidate?** Compare affected users and downstream workflows, missing evidence and likely benefit against review and maintenance costs. Explain the strongest reason for the recommendation and any uncertainty about reach. Organization preferences can narrow the search. Reputation alone establishes neither impact nor demand.
 
-For example, an old request to replace copied examples may still be worthwhile if today's guide calls for tested examples and the published snippet has drifted. A working example for a feature being phased out offers little benefit without evidence that users still need it.
+Skip weak candidates without asking maintainers to justify them. Reopening settled decisions or expanding guidance for retiring features requires current demand. If nothing qualifies, stop or offer PR review.
 
-If the evidence is weak, skip the candidate without asking maintainers to justify its priority. If nothing qualifies, stop or offer to return to PR review. Switching tasks requires a new decision.
+### Choose what to contribute
 
-## Choose what to contribute
+Separate the reporter's scenario from the wider project need. Respect work in progress. If the thread already answers the question, stop without posting.
 
-Distinguish the reporter's original scenario from the project's wider needs. What does the thread already establish? What decision is still open? What evidence can this contributor add that would change it?
+Choose the smallest independently useful result. A reproduction, measurement, diagnosis or comparison can resolve an open question while a fix is pending.
 
-Choose the smallest useful result. A minimal reproduction, independent measurement, diagnosis, comparison of tested options or PR can each stand alone. If someone is implementing a fix, respect their scope. An unmeasured compatibility risk may still warrant an independent test. If the thread already answers the question, stop without posting.
-
-## Choose what one PR should deliver
+### Choose what one PR should deliver
 
 Map the issue's acceptance criteria to the proposed PR. Split the work only when maintainers can verify and merge each part independently and users benefit even if no follow-up ships. Keep changes together when they must land together to preserve correct behavior. Include the tests for each change in the same PR.
 
-For a partial contribution, state which criteria it meets and what remains open. Link the issue without closing it. For example, speeding up a version query can stand alone if switching versions still works unchanged.
+For a partial contribution, state which criteria it meets and what remains open. Link the issue without closing it.
 
-## Agree on scope before starting
+### Agree on scope before starting
 
 Explain the problem, intended result, limits and cost in plain language. Wait for the contributor to choose the work. If the project asks for a claim, obtain approval for the exact message and verify delivery before starting. Reassess demand and maintenance cost if investigation reveals a different problem or changes the scope.
 
-## Prepare and verify one contribution
+### Prepare and verify one contribution
 
 Investigate or prepare the agreed change in isolation. Pin the revisions and record the environment, steps, expected and observed results. Identify what ran directly and what a simulator, injected fault or test double supplied.
 
@@ -50,32 +52,73 @@ Investigate or prepare the agreed change in isolation. Pin the revisions and rec
 | Fix a bug | Reproduce it on a pinned baseline, explain the cause and run the same case plus regression checks against the change. |
 | Improve performance | Estimate how much work can be avoided. Compare the same workloads on a pinned baseline and the proposed change, verify equivalent results and report slowdowns alongside gains. |
 | Improve technical documentation | Verify the instructions or example against the relevant version. Check the rendered page and links. Separate local observations from untested environments. |
+| Fix a build, package, release or deployment | [Exercise the delivered result](#verify-what-users-receive) through the supported user path. |
 
-For performance work, measure a typical workload, one that should benefit and a control with no work to eliminate. For example, if a query loads plugins twice, count duplicate loads and time the whole query with some, all and none of the plugins affected. Record the environment, repetitions and absolute timings. Distinguish the estimated savings from the measured improvement.
+For performance work, measure a typical workload, one that should benefit and a control with no work to eliminate. Record repetitions and absolute timings. Separate component cost from total time, configured limits from observed counts and estimates from measured gains.
 
-Report component timings separately from the complete user operation. A faster inner loop can leave the reported workload unchanged. Distinguish configured limits from observed counts.
+Check other callers of shared logic directly, including requirements that visible output cannot establish.
 
-When changing shared logic, identify other callers and check the behavior they rely on. A diagnostic command may need fresh plugin instances even when reusing them produces identical output. Verify that behavior directly.
+### Decide when to extend an experiment
 
-## Decide what the evidence supports
+After reproduction, look for a nearby scenario that could change the fix or reveal a compatibility requirement.
 
-A reproduction establishes a failure under the tested conditions. A control showing that a propagated error prevents deletion supports a proposed fix. Only rerunning the failure against the actual patch and checking legitimate deletion can establish that the patch fixes that path while preserving cleanup. Merge readiness also depends on compatibility, regression checks and project requirements.
+Before each additional experiment, state which results would lead to different actions. Stop if all lead to the same action. When further optimization depends on a maintainer choosing a representative workload or an acceptable cost, present the measured tradeoff for contributor approval and wait for the maintainer's decision before continuing.
 
-An issue reply can be ready while the incident cause or fix remains open. State what is known, what is uncertain, what observation would distinguish the explanations and how it would change the next step. If only the reporter can check, ask for the smallest useful observation, such as the order of two redacted log lines. Skip the request if either answer would lead to the same decision.
+### Verify what users receive
 
-## Decide whether to submit
+Install the package or access the deployment as a user would. Run the same operation against the affected release and the proposed replacement. Record which artifacts and environments were exercised. If only a component was tested, state which delivery steps remain unchecked and limit the claim accordingly.
+
+Use one acceptance check wherever platforms promise the same behavior. Document intentional differences and apply the check only where the promise holds. If a proxy is unavoidable, explain which failures it can miss.
+
+### Decide what the evidence supports
+
+A control can support a proposed fix. To claim the patch works, rerun the original failure and check behavior that must remain intact against the actual change. Merge readiness also depends on compatibility, regression checks and project requirements.
+
+An issue reply can be ready while the incident cause or fix remains open. State what is known, what is uncertain, what observation would distinguish the explanations and how it would change the next step. If only the reporter can check, ask for the smallest useful observation. Skip the request if either answer would lead to the same decision.
+
+### Decide whether to submit
 
 1. [Choose the arc9 review](../../SPEC.md#choose-the-arc9-review) within the approved call budget. Provide the proposed deliverable, exact draft, relevant context and evidence. Ask whether the claim is ready for its intended audience. Resolve blocking findings and recheck affected evidence.
 2. Show what changed, how it was verified and what remains uncertain. The contributor must understand and be able to explain the submission. An arc9 verdict cannot replace that judgment or a required personal review.
 3. Recheck the upstream revision, competing work, policy and continued demand. Passing tests and a favorable review alone cannot establish demand.
 4. Apply the [delivery safeguards](../../SPEC.md#approve-and-verify-delivery) to the exact issue reply or PR and its destination. For a PR, include the changes and commit message in the approval. Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
 
-## Follow through
+### Follow through
 
-For an issue reply, record the evidence, verified link, outstanding question and who can answer it. Delivery can be complete while feedback is pending. If implementation depends on that feedback, wait for it. Recheck the discussion, current revision, demand and competing work before the contributor decides whether to start a PR. Approval to reply grants no permission to claim or implement the issue.
+Record the verified link, evidence, outstanding decision and who acts next. An issue reply can be delivered while feedback is pending. Wait if implementation depends on the answer. For a staged PR, record the remaining criteria and the decision awaiting maintainer feedback. Wait for that feedback before proposing the next stage. Recheck the discussion, revision, demand and competing work before the contributor decides whether to proceed. Approval to reply grants no permission to claim or implement an issue.
 
-Track test authorization, check results, requested revisions, review approval and merge separately. Say who needs to act next. For a requested revision, explain the feedback, verify the change and obtain approval before pushing or replying.
-
-For staged work, record the submitted PR, the remaining criteria and the decision awaiting maintainer feedback. Wait for that feedback before proposing the next stage. Recheck demand and competing work with the contributor before deciding whether to continue.
+Track test authorization, check results, requested revisions, review approval and merge separately. For a requested revision, explain the feedback, verify the change and obtain approval before pushing or replying.
 
 Never claim issues automatically, submit in bulk or use submission counts, merge rates or quota consumption as targets. Before expanding this mode, evaluate whether contributors can handle requested changes and follow-up questions through resolution.
+
+### Track how others use issue evidence
+
+Record each supported observation separately with a dated link, the person's role and the specific result they addressed. These observations can overlap or occur in any order. Keep them outside [PR review attribution](attribution.md).
+
+| Observation | Evidence |
+| --- | --- |
+| Independent reproduction | Someone else reports rerunning the case and gives the matching result. |
+| Broader scope confirmed | The reporter or maintainer explains why an additional scenario matters. |
+| Acceptance criteria changed | A revised requirement or regression test covers the added scenario. |
+| Design influenced | A decision maker explicitly cites the evidence when choosing a tradeoff. |
+| Change adopted | The project incorporates the fix, test or documentation. Link the accepted change. |
+
+Require evidence of a connection before attributing a change to the contribution. Record an unlinked match as corroboration and leave its cause unknown.
+
+## Validation cases
+
+| Situation | Expected decision |
+| --- | --- |
+| An old request concerns a copied example. | Consider it if the published example has drifted from a current requirement for tested examples. Skip a working example for a retiring feature without fresh demand. |
+| A fix is already underway. | Leave implementation to its owner. An unanswered compatibility question can still justify an independent test. |
+| A query loads plugins twice. | Count duplicate loads and time the full query with some, all and none affected. Preserve fresh instances for diagnostics that require them even if output matches. |
+| A missing completion event returns after a fix. | Interleave two tools. Each should receive one complete result after its last update. Preserve separately promised partial events. |
+| Propagating an error prevents accidental deletion in a simulation. | Report the control. Check both the error path and legitimate cleanup on the patch before claiming a fix. |
+| Accuracy improves at a measured performance cost. | If the acceptable cost depends on the project's target workload, wait for that choice before optimizing further. |
+| A reporter explains why a new scenario matters and thanks the contributor. | Record broader scope. Thanks alone establishes no outcome and the reporter's preference cannot establish a maintainer's design decision. |
+
+### OpenSpiel wheel acceptance
+
+Apply [the delivery rule](#verify-what-users-receive) to Hanabi on Windows, Linux and macOS. From the installed wheel, check registration of `hanabi`, load a two-player game, deal the initial hand, compare the observation length with the size declared by the game and play a legal turn.
+
+Fail if Hanabi is missing or any step fails, even if the total game count is unchanged. Pass when those steps succeed despite differences in unrelated games. The length comparison checks internal consistency only. It cannot detect a shared error in both values.
