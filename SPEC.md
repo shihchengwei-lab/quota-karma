@@ -1,6 +1,6 @@
 # Quota Karma · Product specification
 
-**Quota Karma v0.1.0 · Updated December 16, 2026**
+**Quota Karma v0.1.0 · Updated December 17, 2026**
 
 **Mission.** Use spare AI capacity to create verifiable value for open source, within the contributor's ability to take responsibility and with respect for maintainers' time.
 
@@ -18,7 +18,7 @@ Use the [product principles](#product-principles) to reason about tradeoffs and 
 | What does this release promise? | [Public presentation](#public-presentation) · [Historical statistics](docs/statistics.md) · [Release checks](docs/release.md) |
 | How do I contribute to Quota Karma itself? | [Contribution policy](CONTRIBUTING.md) |
 
-**Planned only.** [Review attribution](#review-attribution-planned) describes how to report responses to feedback. [Contribution Mode](#contribution-mode-planned) covers work on a requested change. Neither proposal adds commands, permissions or acceptance requirements to v0.1.0.
+**Planned only.** [Review attribution](#review-attribution-planned) describes how to report responses to feedback. [Contribution Mode](#contribution-mode-planned) covers sharing evidence or proposing a change in response to an issue. Neither proposal adds commands, permissions or acceptance requirements to v0.1.0.
 
 ## Product principles
 
@@ -27,9 +27,17 @@ These principles guide both review and future contribution work. The release rul
 1. **Respect maintainers' time.** Weigh the benefit to users against the effort to review, verify, integrate and maintain the result. Ask [what decision the evidence would change](#filtering-for-usefulness). When the answer is unclear, stopping without a public message is a valid outcome.
 2. **Limit claims to the evidence.** State what was observed, under which conditions, and what could overturn the conclusion. A [reproducible result](#independent-review-and-verification) establishes behavior under those conditions. Frequency, impact and responsibility each need their own evidence.
 3. **Give decisions to the people who bear responsibility.** The project sets participation rules. The contributor chooses work they can explain, verify and follow through on. [Tools enforce limits and models assess evidence](#review-responsibilities). Neither can fulfill an obligation the project assigns to a person.
-4. **Choose the smallest contribution that stands on its own.** A reproducible example may answer the question. If code is needed, keep the change and its tests together. [Split work](#choose-what-one-pr-should-deliver) only when each part can be verified independently and still helps if work stops there.
+4. **Choose the smallest contribution that stands on its own.** A contribution is complete when it gives maintainers enough evidence to make the next decision. A reproducible example may settle which path to investigate while the issue stays open. If code is needed, keep the change and its tests together. [Split work](#choose-what-one-pr-should-deliver) only when each part can be verified independently and still helps if work stops there.
 5. **Keep independent facts separate.** A maintainer can adopt a test that rules out a suspected defect. An independent fix can corroborate a finding without establishing that the review prompted it. Preserve both conclusions in [follow-up](#close-the-review) and [attribution](#review-attribution-planned).
 6. **Make external actions traceable.** Tie each [authorized review](#one-review-one-authorization) and [outgoing message](#approve-and-verify-delivery) to its scope, evidence, approval and observed outcome. Use the [private case record](docs/architecture.md#state-and-execution) to resume work and resolve uncertainty before repeating an action.
+
+### Choose the arc9 review
+
+Focus the primary review on the risk most likely to overturn the decision. For a performance claim, check the cost of the complete operation. For a deletion rule, check what the system can still know after a restart.
+
+Consider an independent second perspective only for a distinct unresolved question that could change the decision and that the same evidence can answer. For example, can any caller still request deletion when the result is unknown? Verify that both reviews use the same fixed materials and common review rules. Withhold the first verdict. If a field observation is missing, seek that evidence instead.
+
+This guidance concerns review judgment. It does not authorize extra calls, change the [call ceiling](#one-review-one-authorization) or replace required coverage of separate review slices.
 
 ### When evidence changes
 
@@ -126,7 +134,7 @@ Keep semantic judgment with the model. Do not recreate the removed matrix throug
 ### Independent review and verification
 
 1. Check the private case record, PR description, current discussion, related changes and linked issues. Resume prior work where appropriate. Recheck eligibility when starting.
-2. Pin the base and head revisions. Send arc9 the change, relevant unchanged context and tests. Keep others' opinions, later fixes and proposed conclusions out of its independent input. Preserve all changes across review slices. If a slice is too large, replan within the approved budget. Do not silently truncate.
+2. Pin the base and head revisions. [Choose the review focus](#choose-the-arc9-review) and send arc9 the change, relevant unchanged context and tests. Keep others' opinions, later fixes and proposed conclusions out of its independent input. Preserve all changes across review slices. If a slice is too large, replan within the approved budget. Do not silently truncate.
 3. Recheck discussion and related fixes for each finding. Set aside duplicates and resolved claims individually. Keep working on independent findings.
 4. Establish the expected behavior from the contract or independently checkable evidence. Verify the actual result and how supported use produces the **complete** trigger. Compare the same input against the baseline when needed. A difference alone does not identify which result is correct.
 5. Decide whether the PR introduced the problem or explicitly promised to fix it. A baseline failure can still fall within that promise. Merely passing through changed code does not establish responsibility.
@@ -216,7 +224,7 @@ For the [test that rules out a defect](#product-principles), record A for adopti
 
 ## Contribution Mode (planned)
 
-This mode would help a contributor prepare one PR in response to an issue. Keep authored PRs separate from review statistics.
+This mode would help a contributor answer one open question in an existing issue or prepare one PR. Record issue contributions, authored PRs and reviews of others' PRs separately. Link related work without counting an issue reply as a PR or a review.
 
 ### Choose work the project wants
 
@@ -236,6 +244,12 @@ For example, an old request to replace copied examples may still be worthwhile i
 
 If the evidence is weak, skip the candidate without asking maintainers to justify its priority. If nothing qualifies, stop or offer to return to PR review. Switching tasks requires a new decision.
 
+### Choose what to contribute
+
+Distinguish the reporter's original scenario from the project's wider needs. What does the thread already establish? What decision is still open? What evidence can this contributor add that would change it?
+
+Choose the smallest useful result. A minimal reproduction, independent measurement, diagnosis, comparison of tested options or PR can each stand alone. If someone is implementing a fix, respect their scope. An unmeasured compatibility risk may still warrant an independent test. If the thread already answers the question, stop without posting.
+
 ### Choose what one PR should deliver
 
 Map the issue's acceptance criteria to the proposed PR. Split the work only when maintainers can verify and merge each part independently and users benefit even if no follow-up ships. Keep changes together when they must land together to preserve correct behavior. Include the tests for each change in the same PR.
@@ -244,14 +258,16 @@ For a partial contribution, state which criteria it meets and what remains open.
 
 ### Agree on scope before starting
 
-Explain the problem, proposed change, limits and cost in plain language. Wait for the contributor to choose the work. If the project asks for a claim, obtain approval for the exact message and verify delivery before starting. Reassess demand and maintenance cost if investigation reveals a different problem or changes the scope.
+Explain the problem, intended result, limits and cost in plain language. Wait for the contributor to choose the work. If the project asks for a claim, obtain approval for the exact message and verify delivery before starting. Reassess demand and maintenance cost if investigation reveals a different problem or changes the scope.
 
 ### Prepare and verify one contribution
 
-Make the agreed change in isolation. Choose evidence that lets the contributor judge whether the change meets the request.
+Investigate or prepare the agreed change in isolation. Pin the revisions and record the environment, steps, expected and observed results. Identify what ran directly and what a simulator, injected fault or test double supplied.
 
 | Work | Evidence to bring to the contributor |
 | --- | --- |
+| Reproduce or diagnose | Identify the trigger and a nearby control. To attribute an incident, match the observed path to evidence from the affected environment. When a related PR exists, distinguish the reported version and current default branch from the PR's base and head. |
+| Compare options | Test the original workload and relevant compatibility constraints on the same baseline. Say which options can stand alone, compete or work together. Measure the combination before claiming a combined benefit. |
 | Improve tests | Show which behavior the test protects, what unnecessary dependency or coverage gap it removes and which assertions still hold. |
 | Fix a bug | Reproduce it on a pinned baseline, explain the cause and run the same case plus regression checks against the change. |
 | Improve performance | Estimate how much work can be avoided. Compare the same workloads on a pinned baseline and the proposed change, verify equivalent results and report slowdowns alongside gains. |
@@ -259,16 +275,26 @@ Make the agreed change in isolation. Choose evidence that lets the contributor j
 
 For performance work, measure a typical workload, one that should benefit and a control with no work to eliminate. For example, if a query loads plugins twice, count duplicate loads and time the whole query with some, all and none of the plugins affected. Record the environment, repetitions and absolute timings. Distinguish the estimated savings from the measured improvement.
 
-When changing shared logic, identify other callers and check the behavior they rely on. A diagnostic command may need fresh plugin instances even when reusing them produces identical output. Verify that behavior directly. Choose an arc9 review perspective suited to the main risk, such as cost analysis and measurement for performance changes.
+Report component timings separately from the complete user operation. A faster inner loop can leave the reported workload unchanged. Distinguish configured limits from observed counts.
+
+When changing shared logic, identify other callers and check the behavior they rely on. A diagnostic command may need fresh plugin instances even when reusing them produces identical output. Verify that behavior directly.
+
+### Decide what the evidence supports
+
+A reproduction establishes a failure under the tested conditions. A control showing that a propagated error prevents deletion supports a proposed fix. Only rerunning the failure against the actual patch and checking legitimate deletion can establish that the patch fixes that path while preserving cleanup. Merge readiness also depends on compatibility, regression checks and project requirements.
+
+An issue reply can be ready while the incident cause or fix remains open. State what is known, what is uncertain, what observation would distinguish the explanations and how it would change the next step. If only the reporter can check, ask for the smallest useful observation, such as the order of two redacted log lines. Skip the request if either answer would lead to the same decision.
 
 ### Decide whether to submit
 
-1. Give arc9 the proposed change, relevant context, evidence and PR draft within the approved call budget. Resolve blocking findings and recheck affected evidence.
+1. [Choose the arc9 review](#choose-the-arc9-review) within the approved call budget. Provide the proposed deliverable, exact draft, relevant context and evidence. Ask whether the claim is ready for its intended audience. Resolve blocking findings and recheck affected evidence.
 2. Show what changed, how it was verified and what remains uncertain. The contributor must understand and be able to explain the submission. An arc9 verdict cannot replace that judgment or a required personal review.
 3. Recheck the upstream revision, competing work, policy and continued demand. Passing tests and a favorable review alone cannot establish demand.
-4. Obtain explicit approval for the exact changes, commit message, PR text and destination. Apply the [delivery safeguards](#approve-and-verify-delivery). Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
+4. Apply the [delivery safeguards](#approve-and-verify-delivery) to the exact issue reply or PR and its destination. For a PR, include the changes and commit message in the approval. Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
 
 ### Follow through
+
+For an issue reply, record the evidence, verified link, outstanding question and who can answer it. Delivery can be complete while feedback is pending. If implementation depends on that feedback, wait for it. Recheck the discussion, current revision, demand and competing work before the contributor decides whether to start a PR. Approval to reply grants no permission to claim or implement the issue.
 
 Track test authorization, check results, requested revisions, review approval and merge separately. Say who needs to act next. For a requested revision, explain the feedback, verify the change and obtain approval before pushing or replying.
 
