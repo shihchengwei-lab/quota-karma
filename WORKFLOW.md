@@ -8,13 +8,15 @@ Start with [general discovery](strategies/default.md) unless the user selects an
 
 Screen the PR. Check existing cases, its description, discussion, linked issues and related fixes. For an existing case, inspect its status and follow up rather than adding a duplicate. Explain the proposed change and the behavior worth checking. No bug prediction is required.
 
+Before recommending a review, explain what decision it could change and the cheapest useful check. Apply the [complexity budget](SPEC.md#product-principles) without relying on the project's name. Include the cost of obtaining missing evidence. Check comparable external PRs for actual human responses and unanswered work. Leave the next reviewer's identity open and credit only demonstrated automation savings. If the benefit cannot justify the work, narrow the question or stop before requesting quota.
+
 Before starting, use [`arc9-settings`](scripts/README.md#arc9-handoff) to read the model, effort and tier selected by the installed runner. Present these with the PR, scope, likely calls, maximum calls and material build costs. Wait for explicit approval. Store its reference and the exact revisions. If any material term changes, stop and obtain renewed approval. Never guess remaining subscription quota.
 
 ## 2. Check independently
 
-Plan complete coverage of the pinned change. Assign each changed file once. For each slice, explain which outcomes, failures, stale states, variants and orderings apply. Include direct dependencies and tests needed to interpret the change. Replan incomplete material instead of truncating the diff.
+Plan complete coverage of the pinned change. Assign each changed file once. For each slice, explain which outcomes, failures, stale states, variants and orderings apply. Record the applicable [review questions](SPEC.md#choose-the-arc9-review) as named obligations, including end-to-end cost for performance claims and evidence available after restart for deletion rules. Include direct dependencies and tests needed to interpret the change. Replan incomplete material instead of truncating the diff.
 
-Use `arc9-run` for the issued slice. It reserves one attempt before dispatch, including on a retry. Keep other reviewers' opinions, guessed severity, private notes and later answers out of the arc9 input. Treat the returned analysis as hypotheses. Settle only the questions actually answered by matching material. Track each finding independently.
+Use `arc9-run` for the issued slice. It reserves one attempt before dispatch, including on a retry. Keep other reviewers' opinions, guessed severity, private notes and later answers out of the arc9 input. For an authorized second perspective, check that the materials digest and final “Shared review criteria” block match across requests. Only the independent question should change. Treat the returned analysis as hypotheses. Settle only the questions actually answered by matching material. Track each finding independently.
 
 ## 3. Decide what helps
 

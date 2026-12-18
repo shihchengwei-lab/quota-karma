@@ -136,6 +136,25 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn(str(self.ws.root), str(load_registry(self.ws)))
         self.assertIn("+new", payload["materials"]["files"]["count.py"])
 
+    def test_only_the_question_changes_between_perspectives(self):
+        self.review()  # Settle the first review before exporting a different question.
+        path = "review-materials/cost.json"
+        second = self.call("materials", "--slice", "count", "--request", "Check the cost", "--output", path)
+        self.assertEqual(self.issued["materials_sha256"], second["materials_sha256"])
+        first = self.ws.read_json(INPUT)["request"]
+        question, criteria = first.rsplit("\n\nShared review criteria\n", 1)
+        self.assertEqual(question, "Verify counts")
+        self.assertIn("simplest viable alternative", criteria)
+        self.assertIn("required behavior and safety", criteria)
+        self.assertIn("rejecting the approach", criteria)
+        self.assertEqual(self.ws.read_json(path)["request"], first.replace("Verify counts", "Check the cost", 1))
+
+    def test_tradeoff_questions_cannot_replace_the_review_request(self):
+        self.start()
+        with self.assertRaises(ValueError):
+            self.call("materials", "--slice", "count", "--request", "  ", "--output", INPUT)
+        self.assertFalse(self.ws.path(INPUT).exists())
+
     def test_full_no_comment_and_private_projections(self):
         self.review()
         with self.assertRaisesRegex(ValueError, "Unfinished"):

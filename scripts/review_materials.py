@@ -6,6 +6,8 @@ from selection import require_eligible
 
 def session_material_bundle(pr, session, slice_id, request, context=""):
     """Collect exactly one immutable ReviewSession slice."""
+    if not request.strip():
+        raise ValueError("An independent review request is required.")
     meta = pr.metadata()
     require_eligible(meta)
     if meta["head"]["sha"] != session["head"] or meta["base"]["sha"] != session["base"]:
@@ -31,10 +33,10 @@ def session_material_bundle(pr, session, slice_id, request, context=""):
         files.update(bundle["materials"]["files"])
         scope.extend(bundle["materials"]["scope"])
         texts.append(bundle["materials"]["text"])
+    # Progress belongs to the session, not the evidence for an independent review.
     obligations = "\n".join(
-        f"- {definition['id']} [{definition['category']}]: {definition['basis']} "
-        f"(status: {state['state']['kind']})"
-        for definition, state in zip(slice_plan["obligations"], slice_["obligations"], strict=True)
+        f"- {definition['id']} [{definition['category']}]: {definition['basis']}"
+        for definition in slice_plan["obligations"]
     )
     dependency_roles = "\n".join(
         f"- {item['path']}: {item['role']}" for item in slice_plan["dependencies"]
@@ -45,6 +47,15 @@ def session_material_bundle(pr, session, slice_id, request, context=""):
         + f"\n\nReviewSession: {session['id']} @ {session['head']}"
         + f"\nSlice: {slice_id}\nDirect dependencies:\n{dependency_roles}"
         + f"\nNamed obligations:\n{obligations}"
+    )
+    request += (
+        "\n\nShared review criteria\n"
+        "Within scope, compare any proposed solution with the simplest "
+        "viable alternative that preserves required behavior and safety. What benefit justifies "
+        "the added responsibilities, review, maintenance and recovery costs? Count new failure "
+        "modes as costs. If counterexamples recur around one responsibility, consider removing "
+        "it, narrowing the change or rejecting the approach before proposing another fix. "
+        "Identify missing evidence rather than assuming impact."
     )
     return {"request": request, "materials": {"text": text, "scope": sorted(set(scope)), "files": files}}
 

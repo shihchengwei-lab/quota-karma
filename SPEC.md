@@ -31,14 +31,16 @@ Planned work adds no commands, permissions or acceptance requirements to the cur
 
 These principles guide both review and future contribution work. The release rules below define what the tool can do today.
 
-1. **Match effort to the value of the decision.** Ask [what someone would do differently](#filtering-for-usefulness) given each plausible result. Start with the least costly useful check. Expand only when the likely benefit justifies the contributor's effort and the maintainer's time to verify, integrate and maintain the result. Stopping without posting is a valid outcome.
-2. **Limit claims to what the evidence establishes.** State the observation, its conditions and what could overturn it. Verify the behavior along the path the claim covers. A [reproduction](#independent-review-and-verification) alone establishes neither frequency nor impact. Assess technical correctness, responsibility and [adoption](docs/specs/attribution.md) separately.
+1. **Let the value of solving the problem set the complexity budget.** Ask [what each plausible result would change](#filtering-for-usefulness). Start with the cheapest useful check. Expand only when new evidence of demand or impact justifies the cost of implementation, verification, human review, integration, maintenance and recovery. Project prestige, spare quota and AI capability cannot raise that budget. Stopping without posting is valid.
+2. **Limit claims to what the evidence establishes.** State the observation, its conditions and what could overturn it. Verify the behavior along the path the claim covers. A [reproduction](#independent-review-and-verification) alone establishes neither frequency nor impact. Assess technical correctness, responsibility, [requests for further work](docs/specs/contribution.md#track-how-others-use-issue-evidence) and [adoption](docs/specs/attribution.md) separately.
 3. **Keep decisions with those responsible for them.** Projects set participation rules and design priorities. Contributors choose work they can explain, verify and follow through on, authorize spending and decide what to publish. [Models assess evidence and tools enforce limits](#review-responsibilities). Neither can fulfill a personal obligation.
 4. **Make consequential actions traceable.** Connect each [authorized review](#one-review-one-authorization) and [external action](#approve-and-verify-delivery) to its scope, evidence, approval, actual execution and observed result. Use the [private record](docs/architecture.md#state-and-execution) to distinguish an attempt from its outcome and resolve uncertainty before repeating it.
 
 ### Choose the arc9 review
 
-Focus the primary review on the risk most likely to overturn the decision. For a performance claim, check the cost of the complete operation. For a deletion rule, check what the system can still know after a restart.
+Focus the primary review on the risk most likely to overturn the decision. Check end-to-end cost for performance claims and what remains knowable after a restart for deletion rules.
+
+When assessing a solution, ask arc9 up front what benefit over the simplest viable alternative justifies its extra complexity. Count failure modes the design creates as costs. If counterexamples recur around one responsibility, reconsider removing it, narrowing the change or rejecting the approach before proposing another fix. Preserve required behavior and safety checks.
 
 Consider an independent second perspective only for a distinct unresolved question that could change the decision and that the same evidence can answer. For example, can any caller still request deletion when the result is unknown? Verify that both reviews use the same fixed materials and common review rules. Withhold the first verdict. If a field observation is missing, seek that evidence instead.
 
@@ -107,7 +109,7 @@ Use the following defaults unless the user supplies a preference in plain langua
 | Candidate count | Stop at the first suitable PR | Use the supplied PR |
 | Scope | Favor a behavior change that can be checked | Use the requested focus |
 
-Judge activity in the target repository. Look for a recent human response to a comparable external PR and check whether similar submissions sit unanswered. A busy parent organization, automated updates or a high star count alone tell us little about who will read the review. Respect project limits on posting frequency and avoid sending several messages about the same problem.
+Check recent human responses and unanswered submissions on comparable external PRs in the target repository. Stars, activity elsewhere and bot comments cannot establish who reviews the work. Credit automation only for work it demonstrably saves. Account for human ownership after merge. Respect posting limits and avoid repeated messages about one problem.
 
 For discovery, prioritize the user's interests, unmet review need, clear behavior, feasibility in the current environment, then variety across projects and authors. Users can set languages, domains, inclusions, exclusions, stars, project size, change type, tooling, candidate count and ordering.
 

@@ -41,7 +41,7 @@ Use `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace ACTION PR` 
 | `discussion` | Read current discussion and related PRs. The returned digest identifies a snapshot in `.review-state/`. Check it for duplicates independently. |
 | `session-start` | Repeat the screening options, then supply `--plan` and `--authorization` files after explicit consent. |
 | `status`, `plan-revise` | Resume from recorded facts. Revise only unissued slices. |
-| `materials` | Supply `--slice`, an independent `--request` and a fresh `--output` file in `review-materials/`. No model is called. |
+| `materials` | Supply `--slice`, an independent `--request` and a fresh `--output` file in `review-materials/`. The tool appends [solution tradeoff questions](../SPEC.md#choose-the-arc9-review) to the request within its scope. No model is called. |
 | `arc9-settings` | Omit the PR argument. Read the installed runner's model, effort and tier without spending a call. |
 | `arc9-run` | Supply `--slice` and the issued `--bundle` ID. Optionally set `--timeout-seconds` for this call (default 900). Reserves one attempt, runs arc9 and returns the private `response_path` and remaining count. |
 | `renew` | Supply a new `--authorization` after a new user decision. Its cap is a total for this review. Past reservations still count. |

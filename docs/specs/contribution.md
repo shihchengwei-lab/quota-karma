@@ -19,8 +19,8 @@ Before recommending work, check the entire proposed workflow against both the pr
 Answer three questions in plain language before recommending work.
 
 1. **Who still needs this?** Cite dated evidence specific to the request. Older requests need fresh support. An open issue, label, TODO or activity elsewhere is insufficient.
-2. **What would improve?** Describe the problem, the decision missing evidence could change and how to verify the improvement.
-3. **Why this candidate?** Compare affected users and downstream workflows, missing evidence and likely benefit against review and maintenance costs. Explain the strongest reason for the recommendation and any uncertainty about reach. Organization preferences can narrow the search. Reputation alone establishes neither impact nor demand.
+2. **What would improve?** Identify the affected users and workflows. Explain which decision new evidence could change or which behavior a fix would improve, and how to verify the result.
+3. **Why this candidate?** Organization preferences can narrow the search. Would that benefit [justify the full cost](../../SPEC.md#product-principles) without the project's name? Give the strongest reason and state any uncertainty about reach.
 
 Skip weak candidates without asking maintainers to justify them. Reopening settled decisions or expanding guidance for retiring features requires current demand. If nothing qualifies, stop or offer PR review.
 
@@ -28,11 +28,13 @@ Skip weak candidates without asking maintainers to justify them. Reopening settl
 
 Separate the reporter's scenario from the wider project need. Respect work in progress. If the thread already answers the question, stop without posting.
 
-Choose the smallest independently useful result. A reproduction, measurement, diagnosis or comparison can resolve an open question while a fix is pending.
+Choose the smallest independently useful result. If a reproduction, measurement, diagnosis or comparison answers the question, stop there unless new evidence warrants moving on to a fix.
 
 ### Choose what one PR should deliver
 
-Map the issue's acceptance criteria to the proposed PR. Split the work only when maintainers can verify and merge each part independently and users benefit even if no follow-up ships. Keep changes together when they must land together to preserve correct behavior. Include the tests for each change in the same PR.
+Map acceptance criteria to the PR. Trace each new responsibility to a confirmed need or behavior it must protect. A mechanism's own failure modes cannot justify adding it.
+
+Split work only when maintainers can verify and merge each part independently and users benefit even if no follow-up ships. Keep interdependent changes together to preserve correct behavior. Include tests for each change in the same PR.
 
 For a partial contribution, state which criteria it meets and what remains open. Link the issue without closing it.
 
@@ -78,7 +80,7 @@ An issue reply can be ready while the incident cause or fix remains open. State 
 
 ### Decide whether to submit
 
-1. [Choose the arc9 review](../../SPEC.md#choose-the-arc9-review) within the approved call budget. Provide the proposed deliverable, exact draft, relevant context and evidence. Ask whether the claim is ready for its intended audience. Resolve blocking findings and recheck affected evidence.
+1. [Choose the arc9 review](../../SPEC.md#choose-the-arc9-review) within the approved call budget. Provide the proposed deliverable, exact draft, relevant context and evidence. Ask whether the approach is justified and the claim is ready for its audience. Resolve blockers and recheck affected evidence before proceeding.
 2. Show what changed, how it was verified and what remains uncertain. The contributor must understand and be able to explain the submission. An arc9 verdict cannot replace that judgment or a required personal review.
 3. Recheck the upstream revision, competing work, policy and continued demand. Passing tests and a favorable review alone cannot establish demand.
 4. Apply the [delivery safeguards](../../SPEC.md#approve-and-verify-delivery) to the exact issue reply or PR and its destination. For a PR, include the changes and commit message in the approval. Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
@@ -93,10 +95,12 @@ Never claim issues automatically, submit in bulk or use submission counts, merge
 
 ### Track how others use issue evidence
 
-Record each supported observation separately with a dated link, the person's role and the specific result they addressed. These observations can overlap or occur in any order. Keep them outside [PR review attribution](attribution.md).
+Record each observation separately with a dated link, the person's role and the result they addressed. These can overlap or occur in any order. Keep them separate from PR merges and [PR review attribution](attribution.md).
 
 | Observation | Evidence |
 | --- | --- |
+| Follow-up requested | Someone returns with a specific question or asks the contributor to verify a change. |
+| Method reused | Someone explicitly uses the contributor's procedure to evaluate a change. Record the result separately. |
 | Independent reproduction | Someone else reports rerunning the case and gives the matching result. |
 | Broader scope confirmed | The reporter or maintainer explains why an additional scenario matters. |
 | Acceptance criteria changed | A revised requirement or regression test covers the added scenario. |
@@ -116,6 +120,7 @@ Require evidence of a connection before attributing a change to the contribution
 | Propagating an error prevents accidental deletion in a simulation. | Report the control. Check both the error path and legitimate cleanup on the patch before claiming a fix. |
 | Accuracy improves at a measured performance cost. | If the acceptable cost depends on the project's target workload, wait for that choice before optimizing further. |
 | A reporter explains why a new scenario matters and thanks the contributor. | Record broader scope. Thanks alone establishes no outcome and the reporter's preference cannot establish a maintainer's design decision. |
+| A maintainer asks for another measurement using the proposed method. | Record the invitation. Count reuse only when someone uses the method. Neither observation alone confirms the finding or credits a fix. |
 
 ### OpenSpiel wheel acceptance
 
