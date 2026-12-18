@@ -33,12 +33,14 @@ These principles guide both review and future contribution work. The release rul
 
 1. **Let the value of solving the problem set the complexity budget.** Ask [what each plausible result would change](#filtering-for-usefulness). Start with the cheapest useful check. Expand only when new evidence of demand or impact justifies the cost of implementation, verification, human review, integration, maintenance and recovery. Project prestige, spare quota and AI capability cannot raise that budget. Stopping without posting is valid.
 2. **Limit claims to what the evidence establishes.** State the observation, its conditions and what could overturn it. Verify the behavior along the path the claim covers. A [reproduction](#independent-review-and-verification) alone establishes neither frequency nor impact. Assess technical correctness, responsibility, [requests for further work](docs/specs/contribution.md#track-how-others-use-issue-evidence) and [adoption](docs/specs/attribution.md) separately.
-3. **Keep decisions with those responsible for them.** Projects set participation rules and design priorities. Contributors choose work they can explain, verify and follow through on, authorize spending and decide what to publish. [Models assess evidence and tools enforce limits](#review-responsibilities). Neither can fulfill a personal obligation.
+3. **Keep decisions with those responsible for them.** Projects set participation rules and design priorities. Contributors speak from the work they did. Only those the project authorizes may speak or decide on its behalf. Contributors choose work they can explain, verify and follow through on, authorize spending and decide what to publish. [Models assess evidence and tools enforce limits](#review-responsibilities). Neither can fulfill a personal obligation.
 4. **Make consequential actions traceable.** Connect each [authorized review](#one-review-one-authorization) and [external action](#approve-and-verify-delivery) to its scope, evidence, approval, actual execution and observed result. Use the [private record](docs/architecture.md#state-and-execution) to distinguish an attempt from its outcome and resolve uncertainty before repeating it.
 
 ### Choose the arc9 review
 
 Focus the primary review on the risk most likely to overturn the decision. Check end-to-end cost for performance claims and what remains knowable after a restart for deletion rules.
+
+When an authorized arc9 review includes a draft, ask arc9 to check the entire draft for language that overstates the contributor's role, including thanks that imply speaking for the project. Have arc9 check each request against the recipient's role. Ask people about their own observations and commitments. For a project decision, ask only those authorized to make it.
 
 When assessing a solution, ask arc9 up front what benefit over the simplest viable alternative justifies its extra complexity. Count failure modes the design creates as costs. If counterexamples recur around one responsibility, reconsider removing it, narrowing the change or rejecting the approach before proposing another fix. Preserve required behavior and safety checks.
 

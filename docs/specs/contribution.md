@@ -82,7 +82,7 @@ An issue reply can be ready while the incident cause or fix remains open. State 
 
 1. [Choose the arc9 review](../../SPEC.md#choose-the-arc9-review) within the approved call budget. Provide the proposed deliverable, exact draft, relevant context and evidence. Ask whether the approach is justified and the claim is ready for its audience. Resolve blockers and recheck affected evidence before proceeding.
 2. Show what changed, how it was verified and what remains uncertain. The contributor must understand and be able to explain the submission. An arc9 verdict cannot replace that judgment or a required personal review.
-3. Recheck the upstream revision, competing work, policy and continued demand. Passing tests and a favorable review alone cannot establish demand.
+3. Recheck the upstream revision, competing work, policy and continued demand. Passing tests and a favorable review alone cannot establish demand. Apply the [complexity budget](../../SPEC.md#product-principles) to the benefit the evidence now supports. If it no longer justifies the remaining review, integration and maintenance costs, narrow the change or stop. Ignore effort already spent.
 4. Apply the [delivery safeguards](../../SPEC.md#approve-and-verify-delivery) to the exact issue reply or PR and its destination. For a PR, include the changes and commit message in the approval. Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
 
 ### Follow through
@@ -90,6 +90,8 @@ An issue reply can be ready while the incident cause or fix remains open. State 
 Record the verified link, evidence, outstanding decision and who acts next. An issue reply can be delivered while feedback is pending. Wait if implementation depends on the answer. For a staged PR, record the remaining criteria and the decision awaiting maintainer feedback. Wait for that feedback before proposing the next stage. Recheck the discussion, revision, demand and competing work before the contributor decides whether to proceed. Approval to reply grants no permission to claim or implement an issue.
 
 Track test authorization, check results, requested revisions, review approval and merge separately. For a requested revision, explain the feedback, verify the change and obtain approval before pushing or replying.
+
+If new evidence or a mistaken assumption undermines the [submission decision](#decide-whether-to-submit), revisit it. If a narrower PR still cannot justify the cost, recommend withdrawal. Obtain approval for closure and any message, verify the outcome and record voluntary withdrawal separately from rejection.
 
 Never claim issues automatically, submit in bulk or use submission counts, merge rates or quota consumption as targets. Before expanding this mode, evaluate whether contributors can handle requested changes and follow-up questions through resolution.
 
