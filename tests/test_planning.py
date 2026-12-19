@@ -1,0 +1,120 @@
+"""Offline decision examples. No personal ledger or live GitHub access."""
+
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from planning import plan
+from pr_workflow import parser, run
+from review_cases import initialize
+
+REPO = "https://github.com/example/project/"
+NEW = REPO + "issues/99"
+
+
+class PlanningTests(unittest.TestCase):
+    def setUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.ws = initialize(Path(scratch.name).resolve() / "private")
+        self.cli = parser()
+
+    def args(self, *flags):
+        return self.cli.parse_args(["--workspace", str(self.ws.root), "plan", *flags])
+
+    def proposal(self, **changes):
+        args = self.args("--candidate", NEW, "--capacity", "available", "--project", "clear",
+                         "--impact", "material", "--cost", "check",
+                         "--benefit", "Verify a release on a missing platform", "--simplest", "Install wheel")
+        vars(args).update(changes)
+        return args
+
+    def test_inventory_is_local_and_read_only(self):
+        before = self.ws.registry.read_bytes()
+        with self.assertRaises(FileNotFoundError):
+            run(self.args())
+        entries = [{"state": "waiting", "task": "Scope", "url": REPO + "issues/5"}]
+        self.ws.create_json("commitments.json", entries)
+        self.assertEqual(run(self.args())["commitments"]["waiting"], entries_without_state(entries))
+        self.assertEqual(run(self.proposal())["decision"], "consider")
+        self.assertEqual(self.ws.registry.read_bytes(), before)
+        self.assertEqual(self.ws.read_json("commitments.json"), entries)
+
+    def test_review_actions_and_conflicting_sources(self):
+        url = REPO + "pull/1"
+        cases = [{"pr_url": url, "lifecycle": {"next_action": "reviewer", "outcome": "pending"}}]
+        self.assertEqual(plan(cases, [], self.args())["commitments"]["owed"][0]["url"], url)
+        with self.assertRaises(ValueError):
+            plan(cases, [{"url": url.upper() + "#reply", "state": "waiting", "task": "Scope"}], self.args())
+
+    def test_old_review_is_not_new_work(self):
+        url = REPO + "pull/9"
+        case = {"pr_url": url, "review": {"kind": "legacy_unknown"},
+                "legacy_projection": {"tracking_state": "tracking"}}
+        result = plan([case], [], self.proposal(candidate=url))
+        self.assertEqual(result["decision"], "defer")
+        self.assertEqual(result["commitments"]["recent"][0]["url"], url)
+        self.assertFalse(result["commitments"]["waiting"])
+        case["legacy_projection"]["tracking_state"] = "archived"
+        archived = plan([case], [], self.proposal(candidate=url))
+        self.assertEqual(archived["decision"], "defer")
+        self.assertEqual(archived["prior_review"], {"url": url, "tracking": "archived"})
+        self.assertFalse(any(archived["commitments"].values()))
+
+    def test_cli_reuses_screen_preferences_and_direct_warning(self):
+        entries = [{"url": REPO + f"pull/{i}", "state": "waiting", "task": "Review patch"}
+                   for i in (1, 2, 3)]
+        self.ws.create_json("commitments.json", entries)
+        self.ws.create_json("prefs.json", {"waiting_limit": 4})
+        url = REPO + "pull/99"
+        self.assertEqual(run(self.proposal(candidate=url))["decision"], "defer")
+        self.assertEqual(run(self.proposal(candidate=url, preferences=Path("prefs.json")))["decision"], "consider")
+        direct = run(self.proposal(candidate=url, direct=True))
+        self.assertEqual(direct["decision"], "consider")
+        self.assertIn("3 PRs", direct["warnings"][0])
+        self.assertEqual(run(self.proposal(candidate=url, direct=True, capacity="tight"))["decision"], "defer")
+
+    def test_issue_pressure_keeps_specific_request_without_opening_new_work(self):
+        items = [{"url": REPO + f"issues/{i}?q=/pull/", "state": "waiting", "task": "Scope"}
+                 for i in (1, 2, 3)]
+        request = {"url": REPO + "pull/4#issuecomment-7", "state": "requested", "task": "Repeat benchmark"}
+        result = plan([], items + [request], self.proposal(project="crowded"))
+        self.assertEqual(result["decision"], "defer")
+        self.assertEqual(result["commitments"]["requested"], entries_without_state([request]))
+        self.assertEqual(len(result["project_contacts"]), 4)
+        follow = plan([], items + [request], self.proposal(candidate=REPO + "pull/4", capacity="tight"))
+        self.assertEqual(follow["decision"], "follow_up")
+        self.assertEqual(follow["task"]["task"], "Repeat benchmark")
+        self.assertEqual(plan([], items, self.proposal())["decision"], "consider")
+
+    def test_distinct_waiting_pr_limit_combines_sources(self):
+        cases = [{"pr_url": REPO + f"pull/{i}",
+                  "lifecycle": {"next_action": "author_or_maintainer", "outcome": "pending"}}
+                 for i in (1, 2)]
+        item = {"url": REPO + "pull/3", "state": "waiting", "task": "Review patch"}
+        self.assertEqual(plan(cases, [item], self.proposal())["decision"], "defer")
+        item["state"] = "owed"
+        self.assertEqual(plan(cases, [item], self.proposal())["decision"], "consider")
+
+    def test_capacity_and_budget(self):
+        for changes, expected in [
+            ({"capacity": "tight"}, "defer"), ({"capacity": None}, "defer"),
+            ({"project": None}, "defer"), ({"benefit": " "}, "clarify"),
+            ({"cost": "ongoing", "impact": "minor", "extra": "Faster display"}, "narrow"),
+            ({"cost": "change"}, "narrow"),
+            ({"cost": "change", "extra": "Reproduced on supported system"}, "consider"),
+        ]:
+            with self.subTest(changes=changes):
+                self.assertEqual(plan([], [], self.proposal(**changes))["decision"], expected)
+
+    def test_bad_inventory_cannot_look_empty(self):
+        for entries in ({}, [None], [{"state": "done", "url": NEW, "task": "x"}],
+                        [{"state": "owed", "url": NEW, "task": ""}]):
+            with self.assertRaises(ValueError):
+                plan([], entries, self.proposal())
+
+
+def entries_without_state(entries):
+    return [{"url": e["url"], "task": e["task"]} for e in entries]

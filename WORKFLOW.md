@@ -4,6 +4,8 @@ Follow the [fixed rules and preferences](SPEC.md#picking-a-pr). Use [the core co
 
 ## 1. Choose and agree
 
+If the contributor uses a private commitments list, [plan the next step](scripts/README.md#plan-the-next-step-offline) before discovery and check the candidate again before recommending it. Resolve stale or incomplete context with the contributor. Keep all screening and authorization steps below.
+
 Start with [general discovery](strategies/default.md) unless the user selects another strategy. Check the official repository, contribution guide, AI policy, templates, applicable PR instructions and private reporting route. Keep policy sources and dates private. Distinguish checks for private analysis and public comments. Record verified silence as such. Defer if you cannot check. Respect prohibitions and skip work you cannot perform under the rules.
 
 Screen the PR. Check existing cases, its description, discussion, linked issues and related fixes. For an existing case, inspect its status and follow up rather than adding a duplicate. Explain the proposed change and the behavior worth checking. No bug prediction is required.

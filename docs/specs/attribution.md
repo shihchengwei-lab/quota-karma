@@ -2,7 +2,7 @@
 
 [Proposal status and release scope](../../SPEC.md#review-attribution-planned) · [Product principles](../../SPEC.md#product-principles)
 
-Planned, outside v0.1.0. These rules cover public reviews of other people's PRs. Track [issue contributions](contribution.md#track-how-others-use-issue-evidence) separately.
+Planned, outside v0.2.0. These rules cover public reviews of other people's PRs. Track [issue contributions](contribution.md#track-how-others-use-issue-evidence) separately.
 
 ## Decision rules
 

@@ -1,14 +1,14 @@
 # Quota Karma · Product specification
 
-**Quota Karma v0.1.0 · Updated December 18, 2026**
+**Quota Karma v0.2.0 · Updated December 20, 2026**
 
 **Mission.** Use spare AI capacity to create verifiable value for open source, within the contributor's ability to take responsibility and with respect for maintainers' time.
 
-**Current release.** Quota Karma helps an external contributor review **one open-source pull request (PR) at a time** with Codex and arc9. The reviewer chooses what to check, how much to spend and whether to speak. A review that ends without a comment is a complete outcome.
+**Current release.** Quota Karma helps an external contributor [plan the next contribution](#contribution-planning) and review **one open-source pull request (PR) at a time** with Codex and arc9. The reviewer chooses what to check, how much to spend and whether to speak. A review that ends without a comment is a complete outcome.
 
 Use the [product principles](#product-principles) to reason about tradeoffs and the [maintenance rules](#maintaining-this-specification) to decide when this specification needs to change.
 
-| Decision | v0.1.0 requirements |
+| Decision | v0.2.0 requirements |
 | --- | --- |
 | What can I ask Codex to do? | [Scope](#scope) · [First use](#first-use) |
 | Which PRs qualify? | [Fixed rules and preferences](#picking-a-pr) |
@@ -22,8 +22,8 @@ Use the [product principles](#product-principles) to reason about tradeoffs and 
 
 | Specification | Status | Decision |
 | --- | --- | --- |
-| <a name="review-attribution-planned"></a>[Review attribution](docs/specs/attribution.md) | Planned, outside v0.1.0 | What evidence supports counting a response to a review? |
-| <a name="contribution-mode-planned"></a>[Contribution Mode](docs/specs/contribution.md) | Planned, outside v0.1.0 | When should a contributor share evidence or propose a change in response to an issue? |
+| <a name="review-attribution-planned"></a>[Review attribution](docs/specs/attribution.md) | Planned, outside v0.2.0 | What evidence supports counting a response to a review? |
+| <a name="contribution-mode-planned"></a>[Contribution Mode](docs/specs/contribution.md) | Planned, outside v0.2.0 | When should a contributor share evidence or propose a change in response to an issue? |
 
 Planned work adds no commands, permissions or acceptance requirements to the current release.
 
@@ -61,7 +61,7 @@ Revisit the decisions that depend on the changed fact. Preserve valid evidence w
 
 ## Scope
 
-Start with a repository, a specific PR or a request to find one. Follow the [review workflow](WORKFLOW.md) through verification, optional publication and follow-up. A separate issue is in scope only for a pre-existing problem uncovered during that review.
+Start with [Contribution Planning](#contribution-planning), a repository, a specific PR or a request to find one. Planning can account for existing issues and authored PRs. Follow the [review workflow](WORKFLOW.md) through verification, optional publication and follow-up. Filing a separate issue is in scope only for a pre-existing problem uncovered during that review.
 
 | Situation | Required outcome |
 | --- | --- |
@@ -71,7 +71,15 @@ Start with a repository, a specific PR or a request to find one. Follow the [rev
 | A pre-existing issue falls outside the PR's promise | Evaluate it separately against the current default branch. Keep the PR author out of that decision. |
 | A possible security issue arises | Stop the public path for that finding and point the user to the project's official private reporting instructions. If no channel is known, say so and stop. |
 
-No maintainer mode, batch review, unattended posting, independent default-branch bug hunting, private security case management, automated security reporting, fix PRs, issue claiming, translation campaigns or feature proposals in v0.1.0. Users may still select PRs that change documentation or tests.
+No maintainer mode, batch review, unattended posting, independent default-branch bug hunting, private security case management, automated security reporting, fix PRs, issue claiming, translation campaigns or feature proposals in v0.2.0. Users may still select PRs that change documentation or tests.
+
+## Contribution Planning
+
+Use the optional, read-only [planner](scripts/README.md#plan-the-next-step-offline) to list obligations across projects and assess one candidate. Combine the review registry with a contributor-maintained list of external commitments. Preserve uncertainty about delivery even after a review stops. Keep requested work limited to the recorded task. Check capacity before accepting it.
+
+For new work, defer when capacity or project pressure is unknown or unfavorable. Apply the [waiting limit and direct selection rules](#defaults-and-overrides) to distinct waiting PRs. Consider pending issues separately when judging project pressure. Check for prior contact before recommending more work on the same item.
+
+Ask for missing impact, cost, benefit or the simplest useful alternative. For work beyond a check, narrow the proposal if the impact is minor or evidence for the extra cost is missing. The contributor and Codex assess the evidence. Planning cannot authorize spending or publication and leaves the review workflow unchanged.
 
 ## First use
 
@@ -193,7 +201,7 @@ Use the name **Quota Karma**, repository name `quota-karma` and tagline **Turn l
 
 Publish one English README. Write shared instructions, documentation, templates, code comments and tests in English. Use the user's language for conversation and private reports. Apply the [MIT License](LICENSE) to the project's original materials and check third-party terms separately.
 
-The release README opens with the banner and the cost of maintainer attention. Invite readers to use spare quota for verification. Make clear that leaving quota unused and completing a review without commenting are both valid choices. Include a dated historical summary. Follow with **Quick Start**, **What Can I Ask?**, **How It Works**, **Responsible Reviewing**, **Real-World Results**, **Requirements & Costs**, **Make It Yours**, **Powered by arc9** and **License**. Keep the approved closing line about code and comments in the [README](README.md).
+The release README opens with the banner and the cost of maintainer attention. Invite readers to use spare quota for verification. Make clear that leaving quota unused and completing a review without commenting are both valid choices. Include a dated historical summary. Follow with **Quick Start**, **Contribution Planning**, **What Can I Ask?**, **How It Works**, **Responsible Reviewing**, **Real-World Results**, **Requirements & Costs**, **Make It Yours**, **Powered by arc9** and **License**. Keep the approved closing line about code and comments in the [README](README.md).
 
 Include a copyable Codex setup request, a short review-flow diagram, natural-language examples and an explicit warning about AI exaggerating impact. Link to setup and troubleshooting, selection strategies, statistics, architecture and contribution guidance. Explain the role of [arc9](https://github.com/shihchengwei-lab/arc-9) as an independent required dependency.
 

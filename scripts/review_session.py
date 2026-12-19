@@ -12,7 +12,7 @@ from workspace import Workspace, REGISTRY, as_json
 from typing import Any
 
 from case_views import (_review_sessions, _session, public_comments, check_view_targets,
-                        private_referral_only, refresh_views)
+                        pending_publications, private_referral_only, refresh_views)
 from arc9_bridge import validate_timeout
 from finding_evidence import technical_evidence
 from review_policy import require_public_policy
@@ -1026,11 +1026,7 @@ class ReviewStore:
         return view, _finding(view, finding["id"])
 
     def _pending_publication(self, pr_url: str) -> tuple[dict[str, Any], dict[str, Any]]:
-        found = []
-        for session in _review_sessions(self._case(pr_url)):
-            for finding in session["findings"]:
-                if finding["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}:
-                    found.append((session, finding))
+        found = pending_publications(self._case(pr_url))
         if len(found) != 1:
             raise ValueError("Expected a single pending publication")
         return found[0]

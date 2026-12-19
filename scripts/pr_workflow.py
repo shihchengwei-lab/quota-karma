@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 
 import arc9_bridge
+import planning
 from finding_evidence import required_text
 from github_pr import PullRequest
 import publication
@@ -67,9 +68,13 @@ def handoff(store, args, url):
     return receipt
 
 
-def select(pr, store, args, meta=None):
+def preferences(store, args):
     values = store.workspace.read_json(args.preferences) if args.preferences else {}
-    return screen(pr, store, direct=args.direct, preferences=Preferences(**values), meta=meta)
+    return Preferences(**values)
+
+
+def select(pr, store, args, meta=None):
+    return screen(pr, store, direct=args.direct, preferences=preferences(store, args), meta=meta)
 
 
 def start(pr, store, args):
@@ -95,6 +100,8 @@ def run(args):
         return arc9_bridge.settings(arc9_bridge.skill_path(args.arc9))
     store = ReviewStore(ws)
     action = args.action
+    if action == "plan":
+        return planning.plan(store.data["cases"], ws.read_json("commitments.json"), args, preferences(store, args))
     url = normalize_pr_url(args.pr)
     if action == "screen":
         return select(PullRequest(url), store, args)
@@ -183,6 +190,9 @@ def parser():
         cmd.add_argument("--arc9", type=Path, help="Trusted installed arc9 skill directory.")
 
     arc9(commands.add_parser("arc9-settings", help="Inspect the installed runner without a model call."))
+    plan = commands.add_parser("plan", help="Inspect commitments and assess one new proposal offline.")
+    selection(plan)
+    planning.configure(plan)
     selection(step("screen"))
     stopped = step("screen-out", "reason", "reviewed-at")
     stopped.add_argument("--stage", choices=("screen", "dedup"), required=True)

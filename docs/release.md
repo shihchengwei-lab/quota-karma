@@ -1,8 +1,16 @@
-# Quota Karma v0.1.0 release checks
+# Quota Karma release checks
 
 [Installation](setup.md) · [Automated tests](https://github.com/shihchengwei-lab/quota-karma/actions/workflows/tests.yml) · [Counting rules](statistics.md)
 
-## Platform coverage
+## v0.2.0 · Contribution Planning
+
+The [planning tests](../tests/test_planning.py) cover the private list, existing review history, waiting limits, direct selection and the cost of new work. [Session tests](../tests/test_review_session.py) cover unresolved delivery after stopping a review. All 123 offline tests passed locally on Windows in the development tree and a separate simulated installation. See [CI by commit](https://github.com/shihchengwei-lab/quota-karma/actions/workflows/tests.yml) for platform results.
+
+Historical replays checked that a small reporting fix with ongoing maintenance was narrowed and a requested benchmark stayed scoped to that task. Simulated new work was deferred under project or contributor pressure. These checks exercise decisions given human assessments of cost, capacity and impact.
+
+## v0.1.0 · Historical checks
+
+### Platform coverage
 
 | Environment | Verified on December 14, 2026 |
 | --- | --- |
@@ -13,6 +21,8 @@
 [Six jobs](https://github.com/shihchengwei-lab/quota-karma/actions/runs/49188905560) each passed 109 offline tests on Windows, Ubuntu and macOS with Python 3.11 and 3.12. The tests simulate model calls and public delivery. A successful setup check cannot guarantee that the next model call will succeed.
 
 ## Functional acceptance
+
+The following checks document the v0.1.0 baseline. The v0.2.0 checks above cover the new planning workflow.
 
 ### Setup and updates
 

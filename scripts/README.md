@@ -31,6 +31,30 @@ Other file arguments resolve inside the named workspace regardless of the curren
 
 `review_cases.py refresh` rebuilds lists from the registry after an interrupted update. Handwritten views are never replaced. `update-lifecycle` records follow-up facts for a PR with a verified public comment. See `--help` for the accepted values. The statistics command emits only counts, percentages and the snapshot time.
 
+## Plan the next step offline
+
+Codex can prepare a private `commitments.json` at the workspace root from verified records. Refresh it before use. Use `[]` only after checking for outstanding work outside the review registry.
+
+```json
+[
+  {"url":"https://github.com/example/lib/issues/7#issuecomment-12","state":"waiting","task":"Await a decision on partial writes"},
+  {"url":"https://github.com/example/lib/pull/9#issuecomment-34","state":"requested","task":"Rerun the agreed benchmark"}
+]
+```
+
+Keep one current entry per issue or PR. Use `owed` for commitments to act, `requested` for a specific invitation, `waiting` for a decision owed by others and `recent` for other recent contacts. Link the evidence and describe only the actual task. Remove obsolete entries. Active and pending reviews come from the registry automatically. Do not duplicate them. The command cannot verify freshness, invitations, impact or available time.
+
+```powershell
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace plan
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace plan --candidate https://github.com/example/lib/issues/11 --capacity available --project clear --impact material --cost check --benefit "Help packagers verify Windows support" --simplest "Install one wheel"
+```
+
+Handle obligations first. A matching `follow_up` identifies only the recorded task for discussion, even when time is tight. Confirm capacity before accepting it. Check `recent` for older tracked reviews with an unknown next actor. For new work, use `tight` if concurrent revisions and retests would strain capacity, or `crowded` if decisions are piling up at the project. Either condition or an unknown assessment means `defer`. The default three-PR pause counts only distinct waiting PRs. Assess issue pressure separately.
+
+Supply the impact (`minor` or `material`), benefit, cheapest alternative and cost (`check`, bounded `change` or `ongoing` maintenance). Missing context yields `clarify`. Beyond a check, minor impact or missing `--extra` evidence for the added cost yields `narrow`. A `consider` result permits discussion only. This optional planning aid never screens, approves, posts or changes the registry.
+
+The planner counts waiting PRs from both sources. `screen` counts only those in the review registry, so totals can differ. Use the same `--preferences` file for both. For a directly selected PR, `--direct` turns the waiting limit into a warning only. Neither option overrides capacity or project pressure. Reconcile uncertain publications even after stopping a review.
+
 ## One PR at a time
 
 Use `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace ACTION PR` with the relevant options below. Run `ACTION --help` for exact arguments. JSON files are UTF-8. Keep inputs and results under `review-materials/` and never submit a private directory to arc9.

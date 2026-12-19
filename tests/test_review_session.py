@@ -63,6 +63,14 @@ class ReviewSessionTests(unittest.TestCase):
         output.write_text(json.dumps({"materials": materials}), encoding="utf-8")
         return ReviewStore(self.ws).finalize_export(PR, slice_id, item["id"], output)
 
+    def test_planning_reads_active_review_and_drops_stopped_work(self):
+        from planning import commitments
+
+        self.start()
+        self.assertEqual(commitments(self.store.data["cases"], [])["owed"][0]["url"], PR)
+        self.store.user_stop(PR, reason="No remaining work")
+        self.assertFalse(commitments(self.store.data["cases"], [])["owed"])
+
     def test_inventory_gap_and_same_identity_different_plan_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Missing changed paths"):
             self.store.start(PR, BASE, HEAD, FILES, plan(["src/state.py"]))
@@ -168,6 +176,14 @@ class ReviewSessionTests(unittest.TestCase):
         self.assertEqual([], session["slices"][0]["exports"])
 
     def test_prepare_is_not_approval_and_exact_approved_bytes_publish(self):
+        self.check_publication(stop=False)
+
+    def test_stopped_publication_still_needs_reconciliation(self):
+        self.check_publication(stop=True)
+
+    def check_publication(self, stop):
+        from planning import commitments
+
         self.start()
         issued = self.export()
         settlements = [{"id": f"state:{name}", "evidence": name} for name in
@@ -190,10 +206,15 @@ class ReviewSessionTests(unittest.TestCase):
             ReviewStore(self.ws).begin_publish(PR, finding["id"], snapshot={"head": "c" * 40},
                                                  author="reviewer")
         ReviewStore(self.ws).begin_publish(PR, finding["id"], snapshot=snapshot, author="reviewer")
+        if stop:
+            ReviewStore(self.ws).user_stop(PR, reason="Stop after interruption")
+            owed = commitments(ReviewStore(self.ws).data["cases"], [])["owed"]
+            self.assertIn("Reconcile", owed[0]["task"])
         ReviewStore(self.ws).confirm_publish(PR, finding["id"], PR + "#issuecomment-12")
         case = ReviewStore(self.ws).case(PR)
+        self.assertFalse(commitments([case], [])["owed"])
         self.assertEqual(1, len(public_comments(case)))
-        self.assertEqual("completed", review_state(case))
+        self.assertEqual("user_stopped" if stop else "completed", review_state(case))
         published = case["review"]["sessions"][0]["findings"][0]["state"]
         self.assertEqual(draft, published["artifact"]["draft"])
 

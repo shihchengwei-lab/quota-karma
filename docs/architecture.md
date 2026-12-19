@@ -42,6 +42,7 @@ For new installations follow the [setup and recovery guide](setup.md). Each stab
   settings.json             Local installation and preferences
   strategy.md               Personal selection instructions
   review-cases.json         Authoritative case record
+  commitments.json          Optional list of work outside the review registry
   PR-review-log.md          Cases awaiting follow-up
   PR-review-archive.md      Closed cases
   PR-review-no-comment.md   Reviews with no public comment
@@ -65,6 +66,8 @@ Keep private inputs out of the public repository, packages, example data, contin
 Keep platform-specific code at the OS boundary. Prioritize Windows and Linux end-to-end testing. Report macOS automation and hands-on coverage separately. Do not promise compatibility with other agents.
 
 ## State and execution
+
+[Contribution Planning](../scripts/README.md#plan-the-next-step-offline) reads the registry and an optional workspace file, `commitments.json`. Only `plan` requires that file. The contributor maintains external work there. The registry owns active and tracked reviews. Duplicate entries for the same GitHub project and number are rejected. Planning writes no history and requires no registry migration.
 
 **One case per primary PR.** Use one writer for the case record. Derive tracking, archive, no-comment lists and statistics from it. Keep follow-ups and related issue references attached to the original case. Keep technical confirmation, PR responsibility, author action, fix verification and merge status distinct.
 

@@ -20,6 +20,16 @@ Open the **private workspace** in Codex for everyday use. Ask it to find a PR, o
 
 [Setup and updates](docs/setup.md) · [Troubleshooting](docs/setup.md#troubleshooting-and-recovery) · [Requirements and costs](#requirements--costs)
 
+## Contribution Planning
+
+Planning requires v0.2.0 or later. If you're on v0.1.0, [update Quota Karma](docs/setup.md#user-requested-update) first. Then ask Codex in your private workspace.
+
+> What do I owe people across projects? Check my existing reviews and these issue links. What should I follow up on first, and what can wait?
+
+Codex can help you keep a [private list](scripts/README.md#plan-the-next-step-offline) of work outside the review ledger. The offline `plan` command combines both sources. It can flag an unanswered request, suggest deferring new work or recommend a cheaper check. An invitation to rerun a benchmark applies only to that benchmark.
+
+You decide how much time you can spare and whether the benefit justifies the work. Refresh the list with Codex before planning. The command does not poll GitHub, call a model or post anything.
+
 ## What Can I Ask?
 
 | You say | What happens |
@@ -62,7 +72,7 @@ Follow each project's AI and contribution rules, including restrictions on draft
 - The setup check makes no model call. A review uses your Codex quota. You approve an arc9 call limit for one PR. A timed-out attempt counts. The limit does not cap total Codex usage.
 - The default arc9 deadline is 15 minutes per attempt. You can request a different deadline. There is no automatic retry.
 - Building and testing a project can consume bandwidth, disk space, CPU and memory. Check the estimate before a large download or build.
-- Windows, Ubuntu and macOS passed the offline tests. Live arc9 reviews passed on Windows and in Ubuntu under WSL using Windows Codex. See [platform checks and limitations](docs/release.md).
+- Windows, Ubuntu and macOS passed the offline tests. During v0.1.0 validation, live arc9 reviews passed on Windows and in Ubuntu under WSL using Windows Codex. See [platform checks and limitations](docs/release.md).
 
 ## Make It Yours
 

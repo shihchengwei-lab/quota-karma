@@ -41,6 +41,12 @@ def review_state(case: dict[str, Any]) -> str:
             "superseded": "superseded"}.get(kind, "invalid")
 
 
+def pending_publications(case: dict) -> list[tuple[dict, dict]]:
+    return [(session, finding) for session in _review_sessions(case)
+            for finding in session["findings"]
+            if finding["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}]
+
+
 def public_comments(case: dict[str, Any]) -> list[dict[str, Any]]:
     comments = list(case.get("legacy_public_comments", []))
     comments.extend(case.get("manual_comments", []))

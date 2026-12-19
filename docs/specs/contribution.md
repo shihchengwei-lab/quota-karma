@@ -2,7 +2,7 @@
 
 [Proposal status and release scope](../../SPEC.md#contribution-mode-planned) · [Product principles](../../SPEC.md#product-principles)
 
-Planned, outside v0.1.0. Help a contributor answer one open question in an existing issue or prepare one PR. Link related work but record issue replies, authored PRs and reviews of others' PRs separately.
+[Contribution Planning](../../SPEC.md#contribution-planning) ships in v0.2.0. The full Contribution Mode described here remains planned. Help a contributor answer one open question in an existing issue or prepare one PR. Link related work but record issue replies, authored PRs and reviews of others' PRs separately.
 
 ## Decision rules
 

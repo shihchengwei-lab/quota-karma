@@ -29,6 +29,11 @@ class Preferences:
             raise ValueError("allow_reviewed must be a boolean.")
 
 
+def check_waiting(waiting, preferences, direct, reasons, warnings):
+    if waiting >= preferences.waiting_limit:
+        (warnings if direct else reasons).append(f"Awaiting replies on {waiting} PRs in this repository.")
+
+
 def require_eligible(meta: dict) -> None:
     if meta.get("state") != "open" or meta.get("merged") or meta.get("draft") is not False:
         raise ValueError("Only open, unmerged, non-draft PRs are eligible.")
@@ -54,8 +59,7 @@ def screen(pr, store: ReviewStore, *, direct=False, preferences=Preferences(), n
         and (case.get("lifecycle") or {}).get("next_action") == "author_or_maintainer"
         for case in store.data["cases"]
     )
-    if waiting >= preferences.waiting_limit:
-        (warnings if direct else reasons).append(f"Awaiting replies on {waiting} PRs in this repository.")
+    check_waiting(waiting, preferences, direct, reasons, warnings)
     if not direct:
         created = datetime.fromisoformat(meta["created_at"].replace("Z", "+00:00"))
         age = ((now or datetime.now(timezone.utc)) - created).total_seconds() / 3600
