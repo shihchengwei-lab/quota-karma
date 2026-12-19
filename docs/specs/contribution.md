@@ -19,8 +19,8 @@ Before recommending work, check the entire proposed workflow against both the pr
 Answer three questions in plain language before recommending work.
 
 1. **Who still needs this?** Cite dated evidence specific to the request. Older requests need fresh support. An open issue, label, TODO or activity elsewhere is insufficient.
-2. **What would improve?** Identify the affected users and workflows. Explain which decision new evidence could change or which behavior a fix would improve, and how to verify the result.
-3. **Why this candidate?** Organization preferences can narrow the search. Would that benefit [justify the full cost](../../SPEC.md#product-principles) without the project's name? Give the strongest reason and state any uncertainty about reach.
+2. **What would improve?** Identify the affected users and workflows. Explain which decision new evidence could change or which behavior a fix would improve, and how to verify the result. Count any necessary verification this would save maintainers as a benefit.
+3. **Why this candidate now?** Organization preferences can narrow the search. Would the benefit [justify the full cost](../../SPEC.md#product-principles) without the project's name? Apply the [workload, capacity and selection rules](../../SPEC.md#defaults-and-overrides). Give the strongest reason, citing [prior feedback](#track-how-others-use-issue-evidence) if it affected the choice, and state any uncertainty about reach.
 
 Skip weak candidates without asking maintainers to justify them. Reopening settled decisions or expanding guidance for retiring features requires current demand. If nothing qualifies, stop or offer PR review.
 
@@ -64,7 +64,7 @@ Check other callers of shared logic directly, including requirements that visibl
 
 After reproduction, look for a nearby scenario that could change the fix or reveal a compatibility requirement.
 
-Before each additional experiment, state which results would lead to different actions. Stop if all lead to the same action. When further optimization depends on a maintainer choosing a representative workload or an acceptable cost, present the measured tradeoff for contributor approval and wait for the maintainer's decision before continuing.
+Before each additional experiment or reply, state which outcomes would lead to different actions. Stop if all lead to the same action. When further optimization depends on a maintainer choosing a representative workload or an acceptable cost, present the measured tradeoff for contributor approval and wait for the maintainer's decision before continuing.
 
 ### Verify what users receive
 
@@ -73,6 +73,8 @@ Install the package or access the deployment as a user would. Run the same opera
 Use one acceptance check wherever platforms promise the same behavior. Document intentional differences and apply the check only where the promise holds. If a proxy is unavoidable, explain which failures it can miss.
 
 ### Decide what the evidence supports
+
+A requested check can be a complete contribution even when it finds no defect if the [verification record](#prepare-and-verify-one-contribution) answers the maintainer's question and makes the limits clear.
 
 A control can support a proposed fix. To claim the patch works, rerun the original failure and check behavior that must remain intact against the actual change. Merge readiness also depends on compatibility, regression checks and project requirements.
 
