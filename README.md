@@ -76,7 +76,7 @@ Follow each project's AI and contribution rules, including restrictions on draft
 
 ## Make It Yours
 
-As of December 20, 2026, I’ve chosen to exclude Anthropic’s official repositories from Quota Karma’s [default contribution suggestions](SPEC.md#defaults-and-overrides). You can choose differently in your own workspace.
+As of December 20, 2026, I’ve chosen to exclude Anthropic’s official repositories from Quota Karma’s [default contribution suggestions](SPEC.md#defaults-and-overrides). [Why?](https://www.anthropic.com/news/expanding-safeguards-ai-research) I disagree with Anthropic’s decision to block LLM pretraining research starting with its next Opus model. You can choose differently in your own workspace.
 
 Tell Codex what you prefer, such as “Favor documentation tools and projects I haven't reviewed recently.” Save ongoing preferences in your private workspace's `strategy.md`.
 
