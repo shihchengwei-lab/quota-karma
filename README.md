@@ -76,6 +76,8 @@ Follow each project's AI and contribution rules, including restrictions on draft
 
 ## Make It Yours
 
+As of December 20, 2026, I’ve chosen to exclude Anthropic’s official repositories from Quota Karma’s [default contribution suggestions](SPEC.md#defaults-and-overrides). You can choose differently in your own workspace.
+
 Tell Codex what you prefer, such as “Favor documentation tools and projects I haven't reviewed recently.” Save ongoing preferences in your private workspace's `strategy.md`.
 
 Start with [general discovery](strategies/default.md) or compare up to three candidates using the [high-leverage strategy](strategies/high-leverage.md). A direct PR link skips discovery preferences. Project rules and approval requirements still apply.

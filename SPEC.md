@@ -111,6 +111,7 @@ Use the following defaults unless the user supplies a preference in plain langua
 
 | Choice | Automatic selection | Direct PR |
 | --- | --- | --- |
+| Anthropic repositories (effective 2026-12-20) | Skip `anthropics/*` and other official repositories maintained by Anthropic when suggesting issues, patches or PR reviews. | Honor an explicit request for a specific PR. |
 | Age since creation | 8 hours through 7 days, inclusive | Ignore age |
 | Existing substantive review by another person | Skip. Bot checks and the author's own review do not count. | Allow a second opinion. Still check each finding for duplicates. |
 | Waiting for project replies | Pause at 3 distinct PRs awaiting an author or maintainer in the same repository. Work waiting on us does not count. | Warn at the limit |
