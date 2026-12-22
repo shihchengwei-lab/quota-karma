@@ -15,7 +15,7 @@ Report two figures side by side, each over that same denominator.
 - **Direct confirmation or action** combines direct adoption (A) and direct confirmation (B). Show the breakdown.
 - **Inferred adoption** covers matching changes without an explicit link to the review. Keep it separate even when a fix appears to match exactly.
 
-Neither figure measures bugs fixed, merges or causation. Keep the [historical statistics](../statistics.md) under their original definitions.
+Neither figure measures bugs fixed, merges, causation or review accuracy. Preserve [historical definitions](../statistics.md).
 
 ### Classify each PR once
 
@@ -36,6 +36,8 @@ Use the first supported row. Only A and B count toward the direct figure. Record
 - Before inferring adoption, compare the earliest available report and change against the comment. A later rebase can obscure an earlier fix. If the order or match is unclear, leave the inference uncounted. If another person or bot reports the same case after the reviewer but before the fix, disclose the competing report beside the inference.
 - Keep the source links, dates, search scope, relevant revision and decision rationale in the private workspace. Reassess the affected PR when new evidence appears. Recalculate dated aggregates from those decisions without overwriting earlier snapshots or reopening resolved discussions merely to seek credit.
 
+Separately sample reviews without comments. For each later report or fix, compare the original review decision with the scope, revision, evidence and [publication threshold](../../SPEC.md#filtering-for-usefulness) at the time. Count only qualifying findings overlooked or wrongly filtered. Record a human decision to decline a recommended comment separately. Mark insufficient records unknown. Report sampling limits and keep this audit outside both figures.
+
 ## Validation cases
 
 Apply the first supported classification across the whole PR. Each row assumes no stronger evidence unless stated.
@@ -48,3 +50,4 @@ Apply the first supported classification across the whole PR. Each row assumes n
 | A later fix matches the review, but its author documents an independent investigation and fix without using the review. | C. A missing credit alone would not establish independence. |
 | The same change appears after the review in a rebase, but the original fix predates it. | C. If the author separately credits and adopts a new test from the review, A takes precedence. Count the PR once. |
 | Only the reviewer reproduced the failure. The author responds with thanks. | D. Without a verified observation or other qualifying evidence, an unanswered suggestion stays unclassified. Both PRs remain in the denominator. |
+| A later fix confirms a qualifying defect on a PR reviewed without comment. | Count a miss if the review wrongly dismissed it. If the reviewer declined a recommended comment, record that choice. Neither enters the public denominator. |

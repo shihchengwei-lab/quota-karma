@@ -56,7 +56,7 @@ Investigate or prepare the agreed change in isolation. Pin the revisions and rec
 | Improve technical documentation | Verify the instructions or example against the relevant version. Check the rendered page and links. Separate local observations from untested environments. |
 | Fix a build, package, release or deployment | [Exercise the delivered result](#verify-what-users-receive) through the supported user path. |
 
-For performance work, measure a typical workload, one that should benefit and a control with no work to eliminate. Record repetitions and absolute timings. Separate component cost from total time, configured limits from observed counts and estimates from measured gains.
+For performance work, measure a typical workload, one that should benefit and a control with no work to eliminate. Report repetitions, absolute timings and whether variability could change the decision. Separate component cost from total time, configured limits from observed counts and estimates from measured gains.
 
 Check other callers of shared logic directly, including requirements that visible output cannot establish.
 
@@ -64,7 +64,7 @@ Check other callers of shared logic directly, including requirements that visibl
 
 After reproduction, look for a nearby scenario that could change the fix or reveal a compatibility requirement.
 
-Before each additional experiment or reply, state which outcomes would lead to different actions. Stop if all lead to the same action. When further optimization depends on a maintainer choosing a representative workload or an acceptable cost, present the measured tradeoff for contributor approval and wait for the maintainer's decision before continuing.
+Complete required acceptance and regression checks. Before each optional experiment or follow-up reply, identify which outcomes would change the next action. Stop if none would. If further optimization depends on the project's workload or acceptable cost, seek contributor approval to present the measured tradeoff and await the maintainer's choice.
 
 ### Verify what users receive
 
@@ -89,7 +89,7 @@ An issue reply can be ready while the incident cause or fix remains open. State 
 
 ### Follow through
 
-Record the verified link, evidence, outstanding decision and who acts next. An issue reply can be delivered while feedback is pending. Wait if implementation depends on the answer. For a staged PR, record the remaining criteria and the decision awaiting maintainer feedback. Wait for that feedback before proposing the next stage. Recheck the discussion, revision, demand and competing work before the contributor decides whether to proceed. Approval to reply grants no permission to claim or implement an issue.
+Record the verified link, evidence, unmet criteria, outstanding decision, who decides and who acts next. An issue reply can be delivered while feedback is pending. Wait if implementation depends on the answer. For a staged PR, record the remaining criteria and the decision awaiting maintainer feedback. Wait for that feedback before proposing the next stage. Recheck the discussion, revision, demand and competing work before the contributor decides whether to proceed. Approval to reply grants no permission to claim or implement an issue. Neither delivery nor archival grants that permission. Apply the [follow-up rules](../../SPEC.md#close-the-review).
 
 Track test authorization, check results, requested revisions, review approval and merge separately. For a requested revision, explain the feedback, verify the change and obtain approval before pushing or replying.
 
