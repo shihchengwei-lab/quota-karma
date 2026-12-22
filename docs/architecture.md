@@ -67,7 +67,7 @@ Keep platform-specific code at the OS boundary. Prioritize Windows and Linux end
 
 ## State and execution
 
-[Contribution Planning](../scripts/README.md#plan-the-next-step-offline) reads the registry and an optional workspace file, `commitments.json`. Only `plan` requires that file. The contributor maintains external work there. The registry owns active and tracked reviews. Duplicate entries for the same GitHub project and number are rejected. Planning writes no history and requires no registry migration.
+[Planning, screening and review startup](../scripts/README.md#plan-the-next-step-offline) derive repository workload from the registry and the contributor's external `commitments.json`. Only `plan` requires the file. Active and tracked reviews belong to the registry. Reject conflicting current entries by repository and number. Archived public comments supply historical context independently of current obligations. No derived workload is stored or migrated.
 
 **One case per primary PR.** Use one writer for the case record. Derive tracking, archive, no-comment lists and statistics from it. Keep follow-ups and related issue references attached to the original case. Keep technical confirmation, PR responsibility, author action, fix verification and merge status distinct.
 

@@ -53,7 +53,11 @@ Handle obligations first. A matching `follow_up` identifies only the recorded ta
 
 Supply the impact (`minor` or `material`), benefit, cheapest alternative and cost (`check`, bounded `change` or `ongoing` maintenance). Missing context yields `clarify`. Beyond a check, minor impact or missing `--extra` evidence for the added cost yields `narrow`. A `consider` result permits discussion only. This optional planning aid never screens, approves, posts or changes the registry.
 
-The planner counts waiting PRs from both sources. `screen` counts only those in the review registry, so totals can differ. Use the same `--preferences` file for both. For a directly selected PR, `--direct` turns the waiting limit into a warning only. Neither option overrides capacity or project pressure. Reconcile uncertain publications even after stopping a review.
+Use the same `--preferences` for `plan --candidate`, `screen` and `session-start`. Each reads current commitments and counts distinct waiting PRs in that repository. Only planning requires the external list. If absent, screening and startup warn that only registry work is visible. Confirm external workload before recommending new work. Fix unreadable, malformed or conflicting lists first.
+
+Check `project_contacts` for current work and `archived_contacts` for prior public feedback. Comment registration times can be missing or later than posting. Check linked discussions before inferring recency or outstanding pressure. History alone adds no waiting PRs. If `candidate_contact` identifies an external entry for this PR, reconcile its scope and ownership before starting a new review. Never discard an outstanding obligation to pass screening.
+
+For a directly selected PR, `--direct` turns only the waiting limit into a warning alongside the usual discovery overrides. It cannot waive capacity, project pressure or duplicate checks. Reconcile uncertain publications even after stopping a review.
 
 ## One PR at a time
 

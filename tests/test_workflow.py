@@ -3,6 +3,7 @@
 from contextlib import ExitStack
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -75,6 +76,106 @@ class WorkflowTest(unittest.TestCase):
     def start(self):
         self.ws.create_json("grant.json", self.grant)
         self.call("session-start", "--plan", "plan.json", "--authorization", "grant.json")
+
+    def test_project_load_is_rechecked_before_start(self):
+        self.ws.create_json("grant.json", self.grant)
+        begin = ("session-start", "--plan", "plan.json", "--authorization", "grant.json")
+        missing = self.call("screen")
+        self.assertTrue(missing["valid"])
+        self.assertTrue(missing["warnings"])
+        self.ws.create_json("commitments.json", [])
+        self.assertEqual([], self.call("screen")["warnings"])
+        ledger = load_registry(self.ws)
+        for i in (1, 2, 3):
+            url = PR[:-1] + str(i)
+            ledger["cases"].append({
+                "pr_url": url, "review": {"kind": "legacy_unknown"},
+                "legacy_public_comments": [{"url": url + "#issuecomment-1"}],
+                "lifecycle": {"outcome": "pending", "technical_result": "unknown",
+                              "next_action": "author_or_maintainer", "author_action": "none",
+                              "pr_responsibility": "unknown", "fix_status": "none"},
+            })
+        self.ws.registry.write_text(json.dumps(ledger), encoding="utf-8")
+        ReviewStore(self.ws).update_lifecycle(PR[:-1] + "3", next_action="none", outcome="closed")
+        before = self.ws.registry.read_bytes()
+        screened = self.call("screen")
+        self.assertTrue(screened["valid"])
+        self.assertEqual(2, screened["waiting_prs"])
+        self.assertIsNone(screened["archived_contacts"][0]["comments"][0]["recorded_at"])
+        external = [{"url": PR[:-1] + "7", "state": "waiting", "task": "Review patch"}]
+        self.ws.path("commitments.json").write_text(json.dumps(external), encoding="utf-8")
+        planned = cli.run(cli.parser().parse_args(["--workspace", str(self.ws.root), "plan", "--candidate", PR]))
+        self.assertEqual("defer", planned["decision"])
+        self.assertEqual(3, planned["waiting_prs"])
+        for result in (self.call("screen"), self.call(*begin)):
+            self.assertFalse(result["valid"])
+            for key in ("waiting_prs", "project_contacts", "archived_contacts"):
+                self.assertEqual(planned[key], result[key])
+        self.assertEqual(before, self.ws.registry.read_bytes())
+        self.settings.assert_not_called()
+        archived = PR[:-1] + "3"
+        external.append({"url": archived, "state": "requested", "task": "Check the revised fix"})
+        self.ws.path("commitments.json").write_text(json.dumps(external), encoding="utf-8")
+        for action in (["plan", "--candidate", archived], ["screen", archived]):
+            contact = cli.run(cli.parser().parse_args(["--workspace", str(self.ws.root), *action]))
+            self.assertEqual("archived", contact["prior_review"]["tracking"])
+            self.assertEqual("requested", contact["candidate_contact"]["state"])
+            self.assertEqual(3, contact["waiting_prs"])
+        direct = self.call("screen", "--direct")
+        started = self.call(*begin, "--direct")
+        self.assertIn("3 PRs", direct["warnings"][0])
+        self.assertEqual(direct["warnings"], started["warnings"])
+        self.assertEqual(planned["archived_contacts"], started["archived_contacts"])
+
+    def test_legacy_pr_identity_cannot_block_an_unrelated_project(self):
+        ledger = load_registry(self.ws)
+        old = "https://github.com/old.team/lib/pull/7"
+        ledger["cases"].append({"pr_url": old, "review": {"kind": "legacy_unknown"},
+                                "legacy_projection": {"tracking_state": "tracking"}})
+        self.assertEqual([], validate_registry(ledger))
+        self.ws.registry.write_text(json.dumps(ledger), encoding="utf-8")
+        self.ws.create_json("commitments.json", [])
+        self.ws.create_json("grant.json", self.grant)
+        plan = cli.run(cli.parser().parse_args(["--workspace", str(self.ws.root), "plan", "--candidate", PR]))
+        self.assertEqual(old, plan["commitments"]["recent"][0]["url"])
+        screen = self.call("screen")
+        self.assertTrue(screen["valid"])
+        start = self.call("session-start", "--plan", "plan.json", "--authorization", "grant.json")
+        self.assertIn("session_id", start)
+        for result in (plan, screen, start):
+            self.assertEqual([], result["project_contacts"])
+            self.assertEqual(0, result["waiting_prs"])
+        self.assertIn(ledger["cases"][0], load_registry(self.ws)["cases"])
+
+    def test_invalid_external_list_never_means_empty(self):
+        self.ws.create_json("grant.json", self.grant)
+        for content in ("null", "{", "[{}]"):
+            self.ws.path("commitments.json").write_text(content, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                self.call("screen", "--direct")
+            with self.assertRaises(ValueError):
+                self.call("session-start", "--plan", "plan.json", "--authorization", "grant.json")
+        self.settings.assert_not_called()
+
+    def test_candidate_contact_is_specific_to_the_task(self):
+        self.ws.create_json("commitments.json", [
+            {"url": PR[:-1] + "5", "state": "requested", "task": "Other review"},
+            {"url": PR.upper() + "#note", "state": "requested", "task": "Repeat benchmark"},
+            {"url": PR.replace("/pull/", "/issues/") + "1", "state": "waiting", "task": "Scope"},
+            {"url": PR.replace("project", "other"), "state": "waiting", "task": "Elsewhere"},
+        ])
+        self.ws.create_json("grant.json", self.grant)
+        plan = cli.run(cli.parser().parse_args(["--workspace", str(self.ws.root), "plan", "--candidate", PR]))
+        self.assertEqual("follow_up", plan["decision"])
+        self.assertEqual("Repeat benchmark", plan["task"]["task"])
+        for result in (self.call("screen"), self.call("session-start", "--plan", "plan.json",
+                                                       "--authorization", "grant.json")):
+            self.assertEqual(plan["task"], result["candidate_contact"])
+            self.assertEqual(0, result["waiting_prs"])
+            self.assertEqual(3, len(result["project_contacts"]))
+            self.assertFalse(result["valid"])
+            self.assertIn("external entry", result["reasons"][0])
+        self.assertIsNone(ReviewStore(self.ws).case(PR))
 
     def export(self):
         self.start()

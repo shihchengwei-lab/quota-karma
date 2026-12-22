@@ -2,6 +2,12 @@
 
 [Installation](setup.md) · [Automated tests](https://github.com/shihchengwei-lab/quota-karma/actions/workflows/tests.yml) · [Counting rules](statistics.md)
 
+## v0.2.1 · Consistent waiting limits
+
+The [workflow tests](../tests/test_workflow.py) check that planning, screening and review startup count the same waiting PRs, including changes between selection and startup. They cover missing and invalid lists, legacy PR links and fresh requests on archived cases. The [planning tests](../tests/test_planning.py) verify that reopening a review counts it once. The registry format is unchanged.
+
+All 129 offline tests passed on Windows with Python 3.12 in a clean candidate checkout. See [CI by commit](https://github.com/shihchengwei-lab/quota-karma/actions/workflows/tests.yml) for platform results.
+
 ## v0.2.0 · Contribution Planning
 
 The [planning tests](../tests/test_planning.py) cover the private list, existing review history, waiting limits, direct selection and the cost of new work. [Session tests](../tests/test_review_session.py) cover unresolved delivery after stopping a review. All 123 offline tests passed locally on Windows in the development tree and a separate simulated installation. See [CI by commit](https://github.com/shihchengwei-lab/quota-karma/actions/workflows/tests.yml) for platform results.
@@ -22,7 +28,7 @@ Historical replays checked that a small reporting fix with ongoing maintenance w
 
 ## Functional acceptance
 
-The following checks document the v0.1.0 baseline. The v0.2.0 checks above cover the new planning workflow.
+The following checks document the v0.1.0 baseline. The v0.2.x checks above cover planning and shared workload calculations.
 
 ### Setup and updates
 

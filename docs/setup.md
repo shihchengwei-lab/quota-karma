@@ -70,7 +70,7 @@ A release lookup is due seven days after installation, activation or the most re
 
 ### User-requested update
 
-Upgrading from v0.1.0 to v0.2.0 needs no review data migration. To opt into [Contribution Planning](../scripts/README.md#plan-the-next-step-offline), ask Codex to prepare your private commitments list after the update.
+Upgrading from v0.1.0 or v0.2.0 to v0.2.1 requires no review data migration. Refresh your [private commitments list](../scripts/README.md#plan-the-next-step-offline) before selecting a PR. If you have no list, screening and review startup still work with a warning. Planning requires the list.
 
 1. Use `check-update` from the active core. Proceed only for `available`. Read the release notes from the installed repository, explain important changes, compatibility and any migration. Never update arc9 as a side effect.
 2. Follow the same tag and commit checks as for installation. Put the candidate beside the current version under the same core home. Leave the old folder intact.

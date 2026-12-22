@@ -22,7 +22,7 @@ class SelectionTests(unittest.TestCase):
         self.pr = Mock(url=PR)
         self.pr.independent_review.return_value = None
         self.store = Mock(data={"cases": []})
-        self.store.case.return_value = None
+        self.store.workspace.read_json.return_value = []
 
     def check(self, age=24, direct=False, prefs=Preferences(), **meta):
         self.pr.metadata.return_value = {
@@ -58,7 +58,7 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(self.check(prefs=Preferences(allow_reviewed=True))["valid"])
         self.pr.independent_review.return_value = None
         self.store.data["cases"] = [
-            {"pr_url": PR[:-1] + str(i), "lifecycle": {"next_action": "author_or_maintainer"}}
+            {"pr_url": PR[:-1] + str(i), "lifecycle": {"next_action": "author_or_maintainer", "outcome": "pending"}}
             for i in range(1, 4)
         ]
         self.assertFalse(self.check()["valid"])
@@ -68,6 +68,13 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(direct["warnings"])
         self.store.data["cases"][0]["lifecycle"]["next_action"] = "reviewer"
         self.assertTrue(self.check()["valid"])
+
+    def test_only_screened_out_cases_can_be_selected_again(self):
+        case = {"pr_url": PR.upper() + "#note", "review": {"kind": "screened_out"}}
+        self.store.data["cases"] = [case]
+        self.assertTrue(self.check()["valid"])
+        case["review"]["kind"] = "legacy_unknown"
+        self.assertFalse(self.check(direct=True)["valid"])
 
     def test_policy_must_be_checked_separately_for_publication(self):
         for verdict in ("blocked", None, "unknown"):

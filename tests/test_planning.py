@@ -115,6 +115,27 @@ class PlanningTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 plan([], entries, self.proposal())
 
+    def test_archived_evidence_is_history_only_and_reopens_once(self):
+        url = REPO + "pull/1"
+        case = {"pr_url": url, "review": {"kind": "legacy_unknown"},
+                "legacy_public_comments": [{"url": url + "#issuecomment-1", "recorded_at": "2026-12-20"},
+                                           {"url": url + "#issuecomment-2"}],
+                "lifecycle": {"next_action": "none", "outcome": "pending",
+                              "author_action": "acknowledged", "fix_status": "proposed"}}
+        other = dict(case, pr_url=url.replace("project", "other"))
+        result = plan([case, other], [], self.proposal())
+        self.assertFalse(any(result["commitments"].values()))
+        self.assertEqual(0, result["waiting_prs"])
+        self.assertEqual(1, len(result["archived_contacts"]))
+        history = result["archived_contacts"][0]
+        self.assertEqual("acknowledged", history["author_action"])
+        self.assertEqual("proposed", history["fix_status"])
+        self.assertEqual(["2026-12-20", None], [c["recorded_at"] for c in history["comments"]])
+        case["lifecycle"]["next_action"] = "author_or_maintainer"
+        reopened = plan([case], [], self.proposal())
+        self.assertEqual([], reopened["archived_contacts"])
+        self.assertEqual(1, reopened["waiting_prs"])
+
 
 def entries_without_state(entries):
     return [{"url": e["url"], "task": e["task"]} for e in entries]

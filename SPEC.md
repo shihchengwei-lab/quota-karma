@@ -1,6 +1,6 @@
 # Quota Karma · Product specification
 
-**Quota Karma v0.2.0 · Updated December 20, 2026**
+**Quota Karma v0.2.1 · Updated December 23, 2026**
 
 **Mission.** Use spare AI capacity to create verifiable value for open source, within the contributor's ability to take responsibility and with respect for maintainers' time.
 
@@ -8,7 +8,7 @@
 
 Use the [product principles](#product-principles) to reason about tradeoffs and the [maintenance rules](#maintaining-this-specification) to decide when this specification needs to change.
 
-| Decision | v0.2.0 requirements |
+| Decision | v0.2.1 requirements |
 | --- | --- |
 | What can I ask Codex to do? | [Scope](#scope) · [First use](#first-use) |
 | Which PRs qualify? | [Fixed rules and preferences](#picking-a-pr) |
@@ -22,8 +22,8 @@ Use the [product principles](#product-principles) to reason about tradeoffs and 
 
 | Specification | Status | Decision |
 | --- | --- | --- |
-| <a name="review-attribution-planned"></a>[Review attribution](docs/specs/attribution.md) | Planned, outside v0.2.0 | What evidence supports counting a response to a review? |
-| <a name="contribution-mode-planned"></a>[Contribution Mode](docs/specs/contribution.md) | Planned, outside v0.2.0 | When should a contributor share evidence or propose a change in response to an issue? |
+| <a name="review-attribution-planned"></a>[Review attribution](docs/specs/attribution.md) | Planned, outside v0.2.1 | What evidence supports counting a response to a review? |
+| <a name="contribution-mode-planned"></a>[Contribution Mode](docs/specs/contribution.md) | Planned, outside v0.2.1 | When should a contributor share evidence or propose a change in response to an issue? |
 
 Planned work adds no commands, permissions or acceptance requirements to the current release.
 
@@ -71,7 +71,7 @@ Start with [Contribution Planning](#contribution-planning), a repository, a spec
 | A pre-existing issue falls outside the PR's promise | Evaluate it separately against the current default branch. Keep the PR author out of that decision. |
 | A possible security issue arises | Stop the public path for that finding and point the user to the project's official private reporting instructions. If no channel is known, say so and stop. |
 
-No maintainer mode, batch review, unattended posting, independent default-branch bug hunting, private security case management, automated security reporting, fix PRs, issue claiming, translation campaigns or feature proposals in v0.2.0. Users may still select PRs that change documentation or tests.
+No maintainer mode, batch review, unattended posting, independent default-branch bug hunting, private security case management, automated security reporting, fix PRs, issue claiming, translation campaigns or feature proposals in v0.2.1. Users may still select PRs that change documentation or tests.
 
 ## Contribution Planning
 
@@ -79,7 +79,7 @@ Use the optional, read-only [planner](scripts/README.md#plan-the-next-step-offli
 
 For new work, defer when capacity or project pressure is unknown or unfavorable. Apply the [waiting limit and direct selection rules](#defaults-and-overrides) to distinct waiting PRs. Consider pending issues separately when judging project pressure. Check for prior contact before recommending more work on the same item.
 
-Ask for missing impact, cost, benefit or the simplest useful alternative. For work beyond a check, narrow the proposal if the impact is minor or evidence for the extra cost is missing. The contributor and Codex assess the evidence. Planning cannot authorize spending or publication and leaves the review workflow unchanged.
+Ask for missing impact, cost, benefit or the simplest useful alternative. For work beyond a check, narrow the proposal if the impact is minor or evidence for the extra cost is missing. The contributor and Codex assess the evidence. Planning cannot authorize spending or publication. Planning, screening and review startup share the [same workload rules](scripts/README.md#plan-the-next-step-offline). Archived comments inform the pressure assessment without occupying waiting slots.
 
 ## First use
 

@@ -91,6 +91,8 @@ def start(pr, store, args):
     session = store.start(pr.url, selection["base"], selection["head"], pr.changed_files(meta),
                           plan, review_number=args.review_number, authorization=grant)
     return {"session_id": session["id"], "head": session["head"], "warnings": selection["warnings"],
+            "waiting_prs": selection["waiting_prs"], "project_contacts": selection["project_contacts"],
+            "archived_contacts": selection["archived_contacts"], "candidate_contact": selection["candidate_contact"],
             "changed_files": len(session["changed_files"]), "slices": [s["id"] for s in session["slices"]]}
 
 

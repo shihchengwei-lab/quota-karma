@@ -6,6 +6,7 @@ import math
 
 from review_policy import require_policy as require_policy
 from review_session import ReviewStore, normalize_pr_url
+from workload import check_waiting, commitments, project_load, target
 
 ASSOCIATIONS = frozenset({"CONTRIBUTOR", "COLLABORATOR", "MEMBER", "OWNER"})
 
@@ -29,11 +30,6 @@ class Preferences:
             raise ValueError("allow_reviewed must be a boolean.")
 
 
-def check_waiting(waiting, preferences, direct, reasons, warnings):
-    if waiting >= preferences.waiting_limit:
-        (warnings if direct else reasons).append(f"Awaiting replies on {waiting} PRs in this repository.")
-
-
 def require_eligible(meta: dict) -> None:
     if meta.get("state") != "open" or meta.get("merged") or meta.get("draft") is not False:
         raise ValueError("Only open, unmerged, non-draft PRs are eligible.")
@@ -44,22 +40,26 @@ def require_eligible(meta: dict) -> None:
 def screen(pr, store: ReviewStore, *, direct=False, preferences=Preferences(), now=None, meta=None):
     """A passed screen permits selection only. Review still needs policy and consent."""
     key = normalize_pr_url(pr.url)
-    existing = store.case(key)
-    if existing and existing["review"]["kind"] != "screened_out":
-        return {"valid": False, "pr": key, "reasons": ["Existing case. Resume or follow up instead."]}
-    meta = meta if meta is not None else pr.metadata()
+    cases = store.data["cases"]
+    candidate, _ = target(key)
     reasons, warnings = [], []
+    try:
+        entries = store.workspace.read_json("commitments.json")
+    except FileNotFoundError:
+        entries = []
+        warnings.append("Registry only. Check external commitments before recommending new work.")
+    load = project_load(cases, commitments(cases, entries), candidate)
+    check_waiting(load["waiting_prs"], preferences, direct, reasons, warnings)
+    if "prior_review" in load:
+        reasons.append("Existing case. Resume or follow up instead.")
+        return {**load, "valid": False, "pr": key, "reasons": reasons, "warnings": warnings}
+    meta = meta if meta is not None else pr.metadata()
     try:
         require_eligible(meta)
     except ValueError as exc:
-        return {"valid": False, "pr": key, "reasons": [str(exc)]}
-    repo = key.rsplit("/pull/", 1)[0]
-    waiting = sum(
-        normalize_pr_url(case["pr_url"]).rsplit("/pull/", 1)[0] == repo
-        and (case.get("lifecycle") or {}).get("next_action") == "author_or_maintainer"
-        for case in store.data["cases"]
-    )
-    check_waiting(waiting, preferences, direct, reasons, warnings)
+        return {**load, "valid": False, "pr": key, "reasons": reasons + [str(exc)], "warnings": warnings}
+    if load["candidate_contact"]:
+        reasons.append("Reconcile this PR's external entry before starting a review. Check the recorded scope.")
     if not direct:
         created = datetime.fromisoformat(meta["created_at"].replace("Z", "+00:00"))
         age = ((now or datetime.now(timezone.utc)) - created).total_seconds() / 3600
@@ -67,6 +67,6 @@ def screen(pr, store: ReviewStore, *, direct=False, preferences=Preferences(), n
             reasons.append("Outside the selected PR age range.")
         if not reasons and not preferences.allow_reviewed and pr.independent_review(meta["user"]["login"]):
             reasons.append("Already reviewed by another person.")
-    return {"valid": not reasons, "pr": key, "reasons": reasons, "warnings": warnings,
+    return {**load, "valid": not reasons, "pr": key, "reasons": reasons, "warnings": warnings,
             "author": meta["user"]["login"], "title": meta["title"], "description": meta["body"],
             "head": meta["head"]["sha"], "base": meta["base"]["sha"]}

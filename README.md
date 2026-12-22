@@ -22,13 +22,13 @@ Open the **private workspace** in Codex for everyday use. Ask it to find a PR, o
 
 ## Contribution Planning
 
-Planning requires v0.2.0 or later. If you're on v0.1.0, [update Quota Karma](docs/setup.md#user-requested-update) first. Then ask Codex in your private workspace.
+Before taking on another review, ask Codex in your private workspace.
 
 > What do I owe people across projects? Check my existing reviews and these issue links. What should I follow up on first, and what can wait?
 
-Codex can help you keep a [private list](scripts/README.md#plan-the-next-step-offline) of work outside the review ledger. The offline `plan` command combines both sources. It can flag an unanswered request, suggest deferring new work or recommend a cheaper check. An invitation to rerun a benchmark applies only to that benchmark.
+Suppose you’re waiting for replies on two PRs you reviewed and one you submitted to the same project. Add your own PR to the [private commitments list](scripts/README.md#plan-the-next-step-offline). In [v0.2.1](docs/setup.md#user-requested-update), planning, screening and starting a review all count three. That pauses automatic selection in this project. A direct PR link gets a warning at the limit.
 
-You decide how much time you can spare and whether the benefit justifies the work. Refresh the list with Codex before planning. The command does not poll GitHub, call a model or post anything.
+Refresh the list with Codex before planning. The offline `plan` command can suggest a smaller check or flag a follow-up without contacting GitHub or calling a model. Archived comments remain visible for context and take no waiting slots. Without a list, screening and startup use only the review ledger and warn you about the missing context.
 
 ## What Can I Ask?
 
