@@ -110,7 +110,7 @@ Do not replace judgment with severity fields, a fixed taxonomy, predeclared acce
 
 ### Choose the arc9 review
 
-Focus the primary review on the risk most likely to overturn the decision. Check end-to-end cost for performance claims and what remains knowable after a restart for deletion rules. Ask arc9 to report technical concerns independently of whether they merit a comment. Apply the [publication threshold](#filtering-for-usefulness) after verification.
+Focus the primary review on the risk most likely to overturn the decision. Check end-to-end cost for performance claims and what remains knowable after a restart for deletion rules. Ask arc9 to report technical concerns independently of whether they merit a comment. Ask what happens under which conditions and what makes a response time-sensitive, if anything. After verification and a duplicate check, apply the [publication threshold](#filtering-for-usefulness) separately.
 
 When an authorized arc9 review includes a draft, ask arc9 to check the entire draft for language that overstates the contributor's role, including thanks that imply speaking for the project. Have arc9 check each request against the recipient's role. Ask people about their own observations and commitments. For a project decision, ask only those authorized to make it.
 
@@ -135,7 +135,7 @@ Revisit the decisions that depend on the changed fact. Preserve valid evidence w
 
 1. Check the private case record, PR description, current discussion, related changes and linked issues. Resume prior work where appropriate. Recheck eligibility when starting.
 2. Pin the base and head revisions. [Choose the review focus](#choose-the-arc9-review) and send arc9 the change, relevant unchanged context and tests. Keep others' opinions, later fixes and proposed conclusions out of its independent input. Preserve all changes across review slices. If a slice is too large, replan within the approved budget. Do not silently truncate.
-3. Recheck discussion and related fixes for each finding. Set aside duplicates and resolved claims individually. Keep working on independent findings.
+3. Recheck discussion and related fixes for each finding. Set aside resolved claims and information already supplied. For an open problem, assess any new evidence separately, such as the first reproducible example. Keep working on independent findings.
 4. Establish the expected behavior from the contract or independently checkable evidence. Verify the actual result and how supported use produces the **complete** trigger. Compare the same input against the baseline when needed. A difference alone does not identify which result is correct.
 5. Decide whether the PR introduced the problem or explicitly promised to fix it. A baseline failure can still fall within that promise. Merely passing through changed code does not establish responsibility.
 6. Look for evidence that would disprove or narrow the claim. Explain what users actually experience. Prefer the least expensive check that can change the decision. Keep unresolved claims private.
@@ -144,13 +144,13 @@ Check whether the test itself could explain a surprising result. For example, ev
 
 ### Filtering for usefulness
 
-Ask **what would the author or users lose if we stayed silent?** Judge the [benefit of sending](PRINCIPLES.md) separately from the value of investigating. Omit speculation, minor distractions and feedback already covered. Record why a finding stopped.
+Ask **what would the author or users lose if we stayed silent?** Judge the [benefit of sending](PRINCIPLES.md) separately from urgency and the value of investigating. Compare what the evidence adds to the current discussion with the effort to read, verify and act on it. Omit speculation, minor distractions and feedback already covered. Record why a finding stopped.
 
 Keep non-blocking feedback private unless the new evidence applies to a supported use, identifies a concrete decision it could change or verification work it would save before merge, and justifies the recipient's effort. Show what loss it could prevent, which open question it resolves, or how a measured trade-off affects the choice. For a test gap, demonstrate a regression the test misses in behavior the PR promises to protect.
 
 Reproduction, a severity label, an easy fix, missing coverage or novelty alone cannot establish that value.
 
-Repeatability under test does not establish frequency in use. API popularity says little about a specific option combination. A wrong query result alone cannot establish lasting damage. Mark unknown consequences and narrow claims as evidence changes.
+Repeatability under test does not establish frequency in use. API popularity says little about a specific option combination. If frequency is unknown, limit the claim to the verified conditions and ask whether the evidence still meets the threshold. A wrong query result alone cannot establish lasting damage. Mark unknown consequences and narrow claims as evidence changes.
 
 ## Publication and follow-up
 

@@ -6,6 +6,8 @@ These principles guide design and tradeoffs across reviews and contributions. On
 
 1. **Weigh each optional step against stopping.** Given what people already know and are doing, whose decision could improve, what loss could be prevented or what necessary work could be saved? Proceed only if the expected gain outweighs the added costs across all participants. Ignore effort already spent. Prestige, spare quota and AI capability add no value by themselves.
 
+   **Severity guides how urgently a defect needs attention. The expected net benefit of sharing new information determines whether a comment is worthwhile.** A serious problem may already be covered. A small discrepancy can settle an open design question.
+
    Start with the cheapest useful check. Let demonstrated demand or impact set the complexity budget for implementation, verification, human review, integration, maintenance and recovery. Expand only when fresh evidence of demand or impact warrants it. Account for outstanding commitments, displaced work and contributors' willingness to return. If the step pays off only under optimistic estimates of maintainer attention, narrow it or stop.
 
 2. **Share useful evidence and limit claims to what it shows.** Verify the relevant path. State conditions, uncertainty and what could overturn the conclusion. Favor work that builds shared understanding. When public sharing is permitted and worthwhile, give the decision maker evidence others can reuse, such as a minimal example or regression test. Assess correctness, responsibility, requests for further work and adoption separately. Neither thanks nor a merge implies an invitation.

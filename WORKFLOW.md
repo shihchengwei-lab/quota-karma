@@ -22,13 +22,13 @@ Use `arc9-run` for the issued slice. It reserves one attempt before dispatch, in
 
 ## 3. Decide what helps
 
-Recheck discussion, referenced issues and related fixes against each observation. Stop duplicates and resolved points. Look for evidence that would disprove the rest.
+Recheck discussion, referenced issues and related fixes against each observation. Drop resolved points and repeated information. Identify what remains new about any open problem and look for evidence that would disprove it.
 
 - What supported behavior should the user get? Establish it independently of the test output.
 - Can a real caller produce the entire trigger? Repeating a synthetic case says nothing about normal frequency.
 - Did this change introduce the discrepancy, or explicitly promise to fix it? Compare the same input on the base when needed. For unrelated existing defects, follow [the issue path](WORKFLOW-issue.md).
 - What cost did you actually observe? A widely used component does not tell you how many users hit this path. Do not extrapolate a local error into downstream damage.
-- Would this help the author make a concrete decision now? Keep weak, speculative or distracting points private, even if technically correct.
+- What would waiting cost users? Keep that judgment separate from [whether to comment](SPEC.md#filtering-for-usefulness). Which decision could the new evidence change now, or what verification would it save the author? Keep weak, speculative or distracting points private, even if technically correct.
 
 Do not assign severity scores. If a possible security concern arises, stop that public path immediately. Give the user the official private reporting instructions when available. Do not post, manage a private case or reproduce sensitive details in public records. Use the referral action for a result with no remaining public work.
 
