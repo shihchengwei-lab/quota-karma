@@ -10,7 +10,7 @@ Start with [general discovery](strategies/default.md) unless the user selects an
 
 Screen the PR. Check existing cases, its description, discussion, linked issues and related fixes. For an existing case, inspect its status and follow up rather than adding a duplicate. Explain the proposed change and the behavior worth checking. No bug prediction is required.
 
-Before recommending a review, explain what decision it could change and the cheapest useful check. Apply the [complexity budget](SPEC.md#product-principles) without relying on the project's name. Include the cost of obtaining missing evidence. Check comparable external PRs for actual human responses and unanswered work. Leave the next reviewer's identity open and credit only demonstrated automation savings. If the benefit cannot justify the work, narrow the question or stop before requesting quota.
+Before recommending a review, explain what decision it could change and the cheapest useful check. Apply the [complexity budget](PRINCIPLES.md) without relying on the project's name. Include the cost of obtaining missing evidence. Check comparable external PRs for actual human responses and unanswered work. Leave the next reviewer's identity open and credit only demonstrated automation savings. If the benefit cannot justify the work, narrow the question or stop before requesting quota.
 
 Before starting, use [`arc9-settings`](scripts/README.md#arc9-handoff) to read the model, effort and tier selected by the installed runner. Present these with the PR, scope, likely calls, maximum calls and material build costs. Wait for explicit approval. Store its reference and the exact revisions. If any material term changes, stop and obtain renewed approval. Never guess remaining subscription quota.
 

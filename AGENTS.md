@@ -1,6 +1,8 @@
 # Quota Karma
 
-This directory is the shared core. Treat it as read-only while reviewing another project. For changes to Quota Karma itself, follow [CONTRIBUTING.md](CONTRIBUTING.md) and [SPEC.md](SPEC.md). AI-generated contributions are welcome when the contributor understands, verifies and approves the work. No AI disclosure or model name is required. Run the offline tests in [the tool guide](scripts/README.md). Never use a live PR, a personal case file or a paid model call as a test fixture.
+This directory is the shared core. Treat it as read-only while reviewing another project. For routine work, use [SPEC.md](SPEC.md) for the current rules and [PRINCIPLES.md](PRINCIPLES.md) for tradeoffs. Skip design proposals during setup, planning, selection, review and follow-up. Never apply a proposal as an active rule.
+
+For changes to Quota Karma itself, follow [CONTRIBUTING.md](CONTRIBUTING.md) and [SPEC.md](SPEC.md). Read only the relevant [proposals](docs/proposals/README.md) when working on a proposed change. AI-generated contributions are welcome when the contributor understands, verifies and approves the work. No AI disclosure or model name is required. Run the offline tests in [the tool guide](scripts/README.md). Never use a live PR, a personal case file or a paid model call as a test fixture.
 
 ## Setup and workspace startup
 

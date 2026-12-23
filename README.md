@@ -82,7 +82,7 @@ Tell Codex what you prefer, such as “Favor documentation tools and projects I 
 
 Start with [general discovery](strategies/default.md) or compare up to three candidates using the [high-leverage strategy](strategies/high-leverage.md). A direct PR link skips discovery preferences. Project rules and approval requirements still apply.
 
-[Review workflow](WORKFLOW.md) · [Workspace design](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Private reporting](SECURITY.md)
+[Current specification](SPEC.md) · [Product principles](PRINCIPLES.md) · [Review workflow](WORKFLOW.md) · [Workspace design](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Private reporting](SECURITY.md)
 
 ## Powered by arc9
 

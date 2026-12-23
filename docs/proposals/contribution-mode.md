@@ -1,6 +1,6 @@
 # Contribution Mode
 
-[Proposal status and release scope](../../SPEC.md#contribution-mode-planned) · [Product principles](../../SPEC.md#product-principles)
+[Proposal index](README.md) / [Product principles](../../PRINCIPLES.md)
 
 [Contribution Planning](../../SPEC.md#contribution-planning) has been available since v0.2.0. The full Contribution Mode described here remains planned. Help a contributor answer one open question in an existing issue or prepare one PR. Link related work but record issue replies, authored PRs and reviews of others' PRs separately.
 
@@ -20,7 +20,7 @@ Answer three questions in plain language before recommending work.
 
 1. **Who still needs this?** Cite dated evidence specific to the request. Older requests need fresh support. An open issue, label, TODO or activity elsewhere is insufficient.
 2. **What would improve?** Identify the affected users and workflows. Explain which decision new evidence could change or which behavior a fix would improve, and how to verify the result. Count any necessary verification this would save maintainers as a benefit.
-3. **Why this candidate now?** Organization preferences can narrow the search. Would the benefit [justify the full cost](../../SPEC.md#product-principles) without the project's name? Apply the [workload, capacity and selection rules](../../SPEC.md#defaults-and-overrides). Give the strongest reason, citing [prior feedback](#track-how-others-use-issue-evidence) if it affected the choice, and state any uncertainty about reach.
+3. **Why this candidate now?** Organization preferences can narrow the search. Would the benefit [justify the full cost](../../PRINCIPLES.md) without the project's name? Apply the [workload, capacity and selection rules](../../SPEC.md#defaults-and-overrides). Give the strongest reason, citing [prior feedback](#track-how-others-use-issue-evidence) if it affected the choice, and state any uncertainty about reach.
 
 Skip weak candidates without asking maintainers to justify them. Reopening settled decisions or expanding guidance for retiring features requires current demand. If nothing qualifies, stop or offer PR review.
 
@@ -84,7 +84,7 @@ An issue reply can be ready while the incident cause or fix remains open. State 
 
 1. [Choose the arc9 review](../../SPEC.md#choose-the-arc9-review) within the approved call budget. Provide the proposed deliverable, exact draft, relevant context and evidence. Ask whether the approach is justified and the claim is ready for its audience. Resolve blockers and recheck affected evidence before proceeding.
 2. Show what changed, how it was verified and what remains uncertain. The contributor must understand and be able to explain the submission. An arc9 verdict cannot replace that judgment or a required personal review.
-3. Recheck the upstream revision, competing work, policy and continued demand. Passing tests and a favorable review alone cannot establish demand. Apply the [complexity budget](../../SPEC.md#product-principles) to the benefit the evidence now supports. If it no longer justifies the remaining review, integration and maintenance costs, narrow the change or stop. Ignore effort already spent.
+3. Recheck the upstream revision, competing work, policy and continued demand. Passing tests and a favorable review alone cannot establish demand. Apply the [complexity budget](../../PRINCIPLES.md) to the benefit the evidence now supports. If it no longer justifies the remaining review, integration and maintenance costs, narrow the change or stop. Ignore effort already spent.
 4. Apply the [delivery safeguards](../../SPEC.md#approve-and-verify-delivery) to the exact issue reply or PR and its destination. For a PR, include the changes and commit message in the approval. Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
 
 ### Follow through

@@ -2,11 +2,9 @@
 
 **Quota Karma v0.2.1 · Updated December 23, 2026**
 
-**Mission.** Use spare AI capacity to create verifiable value for open source, within the contributor's ability to take responsibility and with respect for maintainers' time.
-
 **Current release.** Quota Karma helps an external contributor [plan the next contribution](#contribution-planning) and review **one open-source pull request (PR) at a time** with Codex and arc9. The reviewer chooses what to check, how much to spend and whether to speak. A review that ends without a comment is a complete outcome.
 
-Use the [product principles](#product-principles) to reason about tradeoffs and the [maintenance rules](#maintaining-this-specification) to decide when this specification needs to change.
+Use the [product principles](PRINCIPLES.md) for tradeoffs. This document defines the current release contract.
 
 | Decision | v0.2.1 requirements |
 | --- | --- |
@@ -17,48 +15,6 @@ Use the [product principles](#product-principles) to reason about tradeoffs and 
 | Where do my records live? | [Private workspaces, updates and recovery](docs/architecture.md) |
 | What does this release promise? | [Public presentation](#public-presentation) · [Historical statistics](docs/statistics.md) · [Release checks](docs/release.md) |
 | How do I contribute to Quota Karma itself? | [Contribution policy](CONTRIBUTING.md) |
-
-## Proposal index
-
-| Specification | Status | Decision |
-| --- | --- | --- |
-| <a name="review-attribution-planned"></a>[Review attribution](docs/specs/attribution.md) | Planned, outside v0.2.1 | What evidence supports counting a response to a review? |
-| <a name="contribution-mode-planned"></a>[Contribution Mode](docs/specs/contribution.md) | Planned, outside v0.2.1 | When should a contributor share evidence or propose a change in response to an issue? |
-| [Learning from prior work](#learning-from-prior-work-planned) | Planned, outside v0.2.1 | When should prior results restrict public feedback or change selection? |
-
-Planned work adds no commands, permissions or acceptance requirements to the current release.
-
-## Product principles
-
-These principles guide reviews and future contributions. Use [evidence across both](#learning-from-prior-work-planned) to restrict public use of unreliable methods and guide selection by past exchanges and shared results. The release rules below define what the tool can do today.
-
-1. **Weigh the benefit against everyone's costs.** Whose decision could change, what necessary work could be saved or what loss prevented? Start with the cheapest useful check. Let demonstrated demand or impact set the complexity budget for implementation, verification, human review, integration, maintenance and recovery. Expand only when new evidence of demand or impact justifies the additional cost. Include [outstanding work](#defaults-and-overrides). Favor work that builds shared understanding while protecting maintainers' attention and contributors' willingness to return. Prestige, spare quota and AI capability add no value by themselves.
-2. **Limit claims to the evidence.** [Verify the relevant path](#independent-review-and-verification). State conditions, uncertainty and what could overturn the conclusion. Assess correctness, responsibility, [requests for further work](docs/specs/contribution.md#track-how-others-use-issue-evidence) and [adoption](docs/specs/attribution.md) separately. Neither thanks nor a merge implies an invitation.
-3. **Match authority with responsibility.** Projects set priorities and participation rules. Only authorized people speak or decide for them. Contributors speak from their own work, choose what they can explain, verify and support across projects, and control spending and publication. [Models and tools](#review-responsibilities) cannot fulfill personal obligations.
-4. **Make consequential actions traceable.** Link each [review](#one-review-one-authorization) and [external action](#approve-and-verify-delivery) to scope, evidence, approval, execution and observed result. Distinguish attempts from outcomes in the [private record](docs/architecture.md#state-and-execution). Resolve uncertainty before repeating an action.
-
-### Choose the arc9 review
-
-Focus the primary review on the risk most likely to overturn the decision. Check end-to-end cost for performance claims and what remains knowable after a restart for deletion rules. Ask arc9 to report technical concerns independently of whether they merit a comment. Apply the [publication threshold](#filtering-for-usefulness) after verification.
-
-When an authorized arc9 review includes a draft, ask arc9 to check the entire draft for language that overstates the contributor's role, including thanks that imply speaking for the project. Have arc9 check each request against the recipient's role. Ask people about their own observations and commitments. For a project decision, ask only those authorized to make it.
-
-Ask arc9 what benefit over the simplest viable solution warrants extra complexity, including new failure modes. When counterexamples cluster around one responsibility, consider removing it, narrowing scope or rejecting the approach before patching again. Preserve required behavior and safety checks.
-
-Seek a second perspective only for a distinct unresolved question that could change the decision and that the same evidence can answer. Verify both reviews use the same fixed materials and rules. Withhold the first verdict. Models can share blind spots. Agreement adds no independent evidence. If a necessary observation is missing, seek it instead.
-
-This guidance concerns review judgment. It does not authorize extra calls, change the [call ceiling](#one-review-one-authorization) or replace required coverage of separate review slices.
-
-### When evidence changes
-
-Revisit the decisions that depend on the changed fact. Preserve valid evidence with its original revision and date. Keep all required checks before publishing.
-
-| New information | What to reassess |
-| --- | --- |
-| The PR changes after a reproduction | Check the affected behavior on the new revision and reconsider the draft and its approval. The earlier result still describes the earlier revision. |
-| The project changes its AI policy | Recheck each remaining activity, including replies, against the new rules before proceeding. |
-| Another contributor takes the issue or the feature is being retired | Recheck whether any [requested work](docs/specs/contribution.md#choose-work-the-project-wants) still has independent value. |
-| An earlier equivalent fix surfaces after a review | Revisit [inferred adoption](docs/specs/attribution.md#check-attribution-before-publishing-a-count). Keep the original technical observation and dated snapshots intact. |
 
 ## Scope
 
@@ -125,19 +81,9 @@ Check recent human responses and unanswered submissions on comparable external P
 
 Before recommending new work, check recent contacts and outstanding decisions across the contributor's issues, PRs and reviews in the project. If requests are piling up there, pause unsolicited work on that project. Across projects, could the contributor still reply, revise and retest if several maintainers responded at once? If capacity is tight, defer new commitments across projects. In either case, prioritize follow-ups owed or explicitly requested.
 
-Within those limits, give priority to [follow-ups](docs/specs/contribution.md#track-how-others-use-issue-evidence) a maintainer specifically requests from the contributor on prior work. That priority extends only to the requested task. For discovery, prioritize the user's interests, unmet review need, clear behavior and feasibility in the current environment. Among comparable candidates, favor tasks that can use a method maintainers have reused from the contributor's prior work, or projects where repeated collaboration with the contributor has produced documented benefits. Then consider variety across projects and authors. Users can set languages, domains, inclusions, exclusions, stars, project size, change type, tooling, candidate count and ordering.
+Within those limits, give priority to follow-ups a maintainer specifically requests from the contributor on prior work. That priority extends only to the requested task. For discovery, prioritize the user's interests, unmet review need, clear behavior and feasibility in the current environment. Among comparable candidates, favor tasks that can use a method maintainers have reused from the contributor's prior work, or projects where repeated collaboration with the contributor has produced documented benefits. Then consider variety across projects and authors. Users can set languages, domains, inclusions, exclusions, stars, project size, change type, tooling, candidate count and ordering.
 
 Ship a general strategy and an **opt-in high-leverage example**. The example compares up to three eligible candidates by external reach, shared or cross-component impact and maintainer responsiveness, using stars only to break a remaining tie. Review one at a time. Neither strategy uses P1/P2 labels or a risk matrix.
-
-### Learning from prior work (planned)
-
-Use the same private history for planning, selection and review startup. Link dated [observations](docs/specs/contribution.md#track-how-others-use-issue-evidence) across reviews, issues, requested verification and submitted PRs. Count one collaboration once even when it spans several threads. Use only evidence available at decision time. Keep [attribution](docs/specs/attribution.md), technical validity and substantive exchange separate.
-
-- **Quality cooldown.** Record the cause of a verified false report, duplicate or overstatement. If the same method repeats that mistake, keep its findings private across projects, even for requested work. Restore public use only after correcting the cause and passing the [offline checks](#maintaining-this-specification) with a regression case and a valid finding that must still be caught. Time and positive feedback cannot lift this restriction.
-- **Interaction cooldown.** After repeated public contributions without substantive exchange, temporarily rank unsolicited work on that project lower. A reasoned rebuttal counts as exchange. Silence and an unlinked matching fix establish neither rejection nor a conversation. Reassess on new evidence or expiry. Preserve existing obligations and explicit requests.
-- **Cooperation priority.** Apply the [selection order](#defaults-and-overrides) across contribution types. Prioritize a requested retest even if the maintainer asked on an issue. For unsolicited work, order the search before stopping at the first suitable PR. Apply interaction cooldown first, then use prior collaboration to break ties among comparable candidates. Neither invitations nor past success relax quality, capacity, contact or publication limits.
-
-For offline trials, test a 30-day ranking reduction after three consecutive distinct contributions each observed for at least 14 days without substantive exchange. Treat missing history as unknown. Validate against delayed replies and missed collaborations before adopting defaults.
 
 ## One review, one authorization
 
@@ -161,6 +107,29 @@ The call ceiling covers arc9 attempts only. It cannot cap total Codex tokens, el
 | Human | Authorize scope and cost, challenge the interpretation, weigh evidence and community context, stop work or accept responsibility for each exact message and decide whether to send it. |
 
 Do not replace judgment with severity fields, a fixed taxonomy, predeclared acceptance lists or a second model acting as arbiter.
+
+### Choose the arc9 review
+
+Focus the primary review on the risk most likely to overturn the decision. Check end-to-end cost for performance claims and what remains knowable after a restart for deletion rules. Ask arc9 to report technical concerns independently of whether they merit a comment. Apply the [publication threshold](#filtering-for-usefulness) after verification.
+
+When an authorized arc9 review includes a draft, ask arc9 to check the entire draft for language that overstates the contributor's role, including thanks that imply speaking for the project. Have arc9 check each request against the recipient's role. Ask people about their own observations and commitments. For a project decision, ask only those authorized to make it.
+
+Ask arc9 what benefit over the simplest viable solution warrants extra complexity, including new failure modes. When counterexamples cluster around one responsibility, consider removing it, narrowing scope or rejecting the approach before patching again. Preserve required behavior and safety checks.
+
+Seek a second perspective only for a distinct unresolved question that could change the decision and that the same evidence can answer. Verify both reviews use the same fixed materials and rules. Withhold the first verdict. Models can share blind spots. Agreement adds no independent evidence. If a necessary observation is missing, seek it instead.
+
+This guidance concerns review judgment. It does not authorize extra calls, change the [call ceiling](#one-review-one-authorization) or replace required coverage of separate review slices.
+
+### When evidence changes
+
+Revisit the decisions that depend on the changed fact. Preserve valid evidence with its original revision and date. Keep all required checks before publishing.
+
+| New information | What to reassess |
+| --- | --- |
+| The PR changes after a reproduction | Check the affected behavior on the new revision and reconsider the draft and its approval. The earlier result still describes the earlier revision. |
+| The project changes its AI policy | Recheck each remaining activity, including replies, against the new rules before proceeding. |
+| Another contributor takes the issue or the feature is being retired | Recheck whether any requested work still has independent value. |
+| An earlier equivalent fix surfaces after a review | Reassess credit under the [counting rules](docs/statistics.md). An earlier equivalent fix cannot be attributed to the review. Keep the original technical observation and dated snapshots intact. |
 
 ### Independent review and verification
 
@@ -222,13 +191,3 @@ The release README opens with the banner and the cost of maintainer attention. I
 Include a copyable Codex setup request, a short review-flow diagram, natural-language examples and an explicit warning about AI exaggerating impact. Link to setup and troubleshooting, selection strategies, statistics, architecture and contribution guidance. Explain the role of [arc9](https://github.com/shihchengwei-lab/arc-9) as an independent required dependency.
 
 Keep detailed operational instructions in the core workflow documents. Reflect the [contribution policy](CONTRIBUTING.md) in the repository's agent instructions and GitHub issue and PR templates. Publish a verified private reporting route in `SECURITY.md`. Never advertise an unverified installation path, contact or platform.
-
-## Maintaining this specification
-
-Keep three levels distinct. Principles guide judgment across tasks. Decision rules specify what to do when the principles alone leave a consequential choice open. Validation cases show how the rules apply and introduce no obligations of their own.
-
-1. **Derive the answer first.** Name the decision and apply the existing principles and workflow. If the answer is clear and correct, keep the case in the private history. Publish a safe, representative [validation case](docs/specs/contribution.md#validation-cases) only to clarify a recurring ambiguity.
-2. **Change the smallest rule that resolves the gap.** Identify the missing, conflicting or incorrect decision, the principle involved and the evidence for changing it. If the principle itself fails, revise it and check every dependent rule. When several rules rely on the same judgment, state it once. Remove a rule only if the remaining text still determines the same outcome, including exceptions. Keep authorization, safety, irreversible actions and machine-enforced limits explicit even when derivable.
-3. **Keep one source for each decision.** Put shared rules here, proposal-specific decisions in the linked plans, operational steps in workflows, enforcement in the [architecture](docs/architecture.md) and preferences in [strategies](strategies/default.md). Link to the source. Keep personal exclusions, project-policy notes and case records private.
-4. **Check both sides of the boundary.** Pair a case that should change with one that should stay the same. Consolidation must preserve both [decisions](docs/specs/attribution.md#validation-cases). When the model, prompt or review workflow changes, compare decisions against the same human-checked synthetic cases offline. Include justified comments, justified silence and missed defects. Investigate drift before claiming equivalent quality. This grants no model calls.
-5. **Preserve the release boundary.** Keep proposals planned until implemented and verified. Check affected guidance, links and [release criteria](docs/release.md). Preserve published snapshots with their original definitions and dates.
