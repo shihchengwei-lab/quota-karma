@@ -24,14 +24,15 @@ Use the [product principles](#product-principles) to reason about tradeoffs and 
 | --- | --- | --- |
 | <a name="review-attribution-planned"></a>[Review attribution](docs/specs/attribution.md) | Planned, outside v0.2.1 | What evidence supports counting a response to a review? |
 | <a name="contribution-mode-planned"></a>[Contribution Mode](docs/specs/contribution.md) | Planned, outside v0.2.1 | When should a contributor share evidence or propose a change in response to an issue? |
+| [Learning from prior work](#learning-from-prior-work-planned) | Planned, outside v0.2.1 | When should prior results restrict public feedback or change selection? |
 
 Planned work adds no commands, permissions or acceptance requirements to the current release.
 
 ## Product principles
 
-These principles guide both review and future contribution work. The release rules below define what the tool can do today.
+These principles guide reviews and future contributions. Use [evidence across both](#learning-from-prior-work-planned) to restrict public use of unreliable methods and guide selection by past exchanges and shared results. The release rules below define what the tool can do today.
 
-1. **Weigh the benefit against everyone's costs.** Whose decision could change, what necessary work could be saved or what loss prevented? Start with the cheapest useful check. Let demonstrated demand or impact set the complexity budget for implementation, verification, human review, integration, maintenance and recovery. Expand only when new evidence of demand or impact justifies the additional cost. Include [outstanding work](#defaults-and-overrides). Prestige, spare quota and AI capability add no value by themselves.
+1. **Weigh the benefit against everyone's costs.** Whose decision could change, what necessary work could be saved or what loss prevented? Start with the cheapest useful check. Let demonstrated demand or impact set the complexity budget for implementation, verification, human review, integration, maintenance and recovery. Expand only when new evidence of demand or impact justifies the additional cost. Include [outstanding work](#defaults-and-overrides). Favor work that builds shared understanding while protecting maintainers' attention and contributors' willingness to return. Prestige, spare quota and AI capability add no value by themselves.
 2. **Limit claims to the evidence.** [Verify the relevant path](#independent-review-and-verification). State conditions, uncertainty and what could overturn the conclusion. Assess correctness, responsibility, [requests for further work](docs/specs/contribution.md#track-how-others-use-issue-evidence) and [adoption](docs/specs/attribution.md) separately. Neither thanks nor a merge implies an invitation.
 3. **Match authority with responsibility.** Projects set priorities and participation rules. Only authorized people speak or decide for them. Contributors speak from their own work, choose what they can explain, verify and support across projects, and control spending and publication. [Models and tools](#review-responsibilities) cannot fulfill personal obligations.
 4. **Make consequential actions traceable.** Link each [review](#one-review-one-authorization) and [external action](#approve-and-verify-delivery) to scope, evidence, approval, execution and observed result. Distinguish attempts from outcomes in the [private record](docs/architecture.md#state-and-execution). Resolve uncertainty before repeating an action.
@@ -127,6 +128,16 @@ Before recommending new work, check recent contacts and outstanding decisions ac
 Within those limits, give priority to [follow-ups](docs/specs/contribution.md#track-how-others-use-issue-evidence) a maintainer specifically requests from the contributor on prior work. That priority extends only to the requested task. For discovery, prioritize the user's interests, unmet review need, clear behavior and feasibility in the current environment. Among comparable candidates, favor tasks that can use a method maintainers have reused from the contributor's prior work, or projects where repeated collaboration with the contributor has produced documented benefits. Then consider variety across projects and authors. Users can set languages, domains, inclusions, exclusions, stars, project size, change type, tooling, candidate count and ordering.
 
 Ship a general strategy and an **opt-in high-leverage example**. The example compares up to three eligible candidates by external reach, shared or cross-component impact and maintainer responsiveness, using stars only to break a remaining tie. Review one at a time. Neither strategy uses P1/P2 labels or a risk matrix.
+
+### Learning from prior work (planned)
+
+Use the same private history for planning, selection and review startup. Link dated [observations](docs/specs/contribution.md#track-how-others-use-issue-evidence) across reviews, issues, requested verification and submitted PRs. Count one collaboration once even when it spans several threads. Use only evidence available at decision time. Keep [attribution](docs/specs/attribution.md), technical validity and substantive exchange separate.
+
+- **Quality cooldown.** Record the cause of a verified false report, duplicate or overstatement. If the same method repeats that mistake, keep its findings private across projects, even for requested work. Restore public use only after correcting the cause and passing the [offline checks](#maintaining-this-specification) with a regression case and a valid finding that must still be caught. Time and positive feedback cannot lift this restriction.
+- **Interaction cooldown.** After repeated public contributions without substantive exchange, temporarily rank unsolicited work on that project lower. A reasoned rebuttal counts as exchange. Silence and an unlinked matching fix establish neither rejection nor a conversation. Reassess on new evidence or expiry. Preserve existing obligations and explicit requests.
+- **Cooperation priority.** Apply the [selection order](#defaults-and-overrides) across contribution types. Prioritize a requested retest even if the maintainer asked on an issue. For unsolicited work, order the search before stopping at the first suitable PR. Apply interaction cooldown first, then use prior collaboration to break ties among comparable candidates. Neither invitations nor past success relax quality, capacity, contact or publication limits.
+
+For offline trials, test a 30-day ranking reduction after three consecutive distinct contributions each observed for at least 14 days without substantive exchange. Treat missing history as unknown. Validate against delayed replies and missed collaborations before adopting defaults.
 
 ## One review, one authorization
 
