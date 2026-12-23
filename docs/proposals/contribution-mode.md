@@ -20,15 +20,13 @@ Answer three questions in plain language before recommending work.
 
 1. **Who still needs this?** Cite dated evidence specific to the request. Older requests need fresh support. An open issue, label, TODO or activity elsewhere is insufficient.
 2. **What would improve?** Identify the affected users and workflows. Explain which decision new evidence could change or which behavior a fix would improve, and how to verify the result. Count any necessary verification this would save maintainers as a benefit.
-3. **Why this candidate now?** Organization preferences can narrow the search. Would the benefit [justify the full cost](../../PRINCIPLES.md) without the project's name? Apply the [workload, capacity and selection rules](../../SPEC.md#defaults-and-overrides). Give the strongest reason, citing [prior feedback](#track-how-others-use-issue-evidence) if it affected the choice, and state any uncertainty about reach.
+3. **Why this candidate now?** Organization preferences can narrow the search. Compare the [next step with stopping](../../PRINCIPLES.md) without relying on the project's name. Apply the [workload, capacity and selection rules](../../SPEC.md#defaults-and-overrides). Give the strongest reason, cite [prior feedback](#track-how-others-use-issue-evidence) if relevant and state uncertainty about reach.
 
 Skip weak candidates without asking maintainers to justify them. Reopening settled decisions or expanding guidance for retiring features requires current demand. If nothing qualifies, stop or offer PR review.
 
 ### Choose what to contribute
 
-Separate the reporter's scenario from the wider project need. Respect work in progress. If the thread already answers the question, stop without posting.
-
-Choose the smallest independently useful result. If a reproduction, measurement, diagnosis or comparison answers the question, stop there unless new evidence warrants moving on to a fix.
+Distinguish the reporter's scenario from the wider project need. Respect work in progress. If the thread answers the question, stop without posting. Otherwise choose the smallest independently useful result. Stop at a reproduction, measurement, diagnosis or comparison if it answers the question, unless new evidence warrants a fix.
 
 ### Choose what one PR should deliver
 
@@ -84,7 +82,7 @@ An issue reply can be ready while the incident cause or fix remains open. State 
 
 1. [Choose the arc9 review](../../SPEC.md#choose-the-arc9-review) within the approved call budget. Provide the proposed deliverable, exact draft, relevant context and evidence. Ask whether the approach is justified and the claim is ready for its audience. Resolve blockers and recheck affected evidence before proceeding.
 2. Show what changed, how it was verified and what remains uncertain. The contributor must understand and be able to explain the submission. An arc9 verdict cannot replace that judgment or a required personal review.
-3. Recheck the upstream revision, competing work, policy and continued demand. Passing tests and a favorable review alone cannot establish demand. Apply the [complexity budget](../../PRINCIPLES.md) to the benefit the evidence now supports. If it no longer justifies the remaining review, integration and maintenance costs, narrow the change or stop. Ignore effort already spent.
+3. Recheck the upstream revision, competing work, policy and continued demand. Tests and review alone cannot establish demand. [Weigh submission against stopping](../../PRINCIPLES.md). Unless the remaining benefit outweighs the remaining costs, narrow the change or stop.
 4. Apply the [delivery safeguards](../../SPEC.md#approve-and-verify-delivery) to the exact issue reply or PR and its destination. For a PR, include the changes and commit message in the approval. Leave DCO sign-off and CLA acceptance to the contributor. If a CLA check appears after submission, provide the project's signing link and verify the result.
 
 ### Follow through
@@ -118,7 +116,7 @@ Require evidence of a connection before attributing a change to the contribution
 | Situation | Expected decision |
 | --- | --- |
 | An old request concerns a copied example. | Consider it if the published example has drifted from a current requirement for tested examples. Skip a working example for a retiring feature without fresh demand. |
-| A fix is already underway. | Leave implementation to its owner. An unanswered compatibility question can still justify an independent test. |
+| A fix is already underway. | Leave implementation to its owner. An independent test can help if compatibility could change the fix. Skip it if the thread already covers that version and outcome. |
 | A query loads plugins twice. | Count duplicate loads and time the full query with some, all and none affected. Preserve fresh instances for diagnostics that require them even if output matches. |
 | A missing completion event returns after a fix. | Interleave two tools. Each should receive one complete result after its last update. Preserve separately promised partial events. |
 | Propagating an error prevents accidental deletion in a simulation. | Report the control. Check both the error path and legitimate cleanup on the patch before claiming a fix. |

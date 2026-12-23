@@ -2,7 +2,7 @@
 
 [Proposal index](README.md) / [Product principles](../../PRINCIPLES.md)
 
-Planned, outside v0.2.1. Use evidence across reviews and contributions to restrict public use of unreliable methods and guide selection by past exchanges and shared results.
+Planned, outside v0.2.1. Restrict unreliable methods. Use past exchanges and shared results to estimate where another contribution could save work. Silence alone cannot establish its value or cost.
 
 ## Decision rules
 

@@ -15,7 +15,7 @@ Report two figures side by side, each over that same denominator.
 - **Direct confirmation or action** combines direct adoption (A) and direct confirmation (B). Show the breakdown.
 - **Inferred adoption** covers matching changes without an explicit link to the review. Keep it separate even when a fix appears to match exactly.
 
-Neither figure measures bugs fixed, merges, causation or review accuracy. Preserve [historical definitions](../statistics.md).
+Neither figure measures bugs fixed, merges, causation, review accuracy or net benefit. Preserve [historical definitions](../statistics.md).
 
 ### Classify each PR once
 

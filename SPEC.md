@@ -36,7 +36,7 @@ Use the optional, read-only [planner](scripts/README.md#plan-the-next-step-offli
 
 For new work, defer when capacity or project pressure is unknown or unfavorable. Apply the [waiting limit and direct selection rules](#defaults-and-overrides) to distinct waiting PRs. Consider pending issues separately when judging project pressure. Check for prior contact before recommending more work on the same item.
 
-Ask for missing impact, cost, benefit or the simplest useful alternative. For work beyond a check, narrow the proposal if the impact is minor or evidence for the extra cost is missing. The contributor and Codex assess the evidence. Planning cannot authorize spending or publication. Planning, screening and review startup share the [same workload rules](scripts/README.md#plan-the-next-step-offline). Archived comments inform the pressure assessment without occupying waiting slots.
+The contributor and Codex [weigh the next step](PRINCIPLES.md). Ask for missing impact, cost, benefit or the simplest useful alternative. Beyond a check, narrow the proposal if impact is minor or evidence for the extra cost is missing. Planning cannot authorize spending or publication. Planning, screening and review startup share the [same workload rules](scripts/README.md#plan-the-next-step-offline). Archived comments inform the pressure assessment without occupying waiting slots.
 
 ## First use
 
@@ -144,11 +144,11 @@ Check whether the test itself could explain a surprising result. For example, ev
 
 ### Filtering for usefulness
 
-Ask **what would the author or users lose if we stayed silent?** Leave out speculation, minor distractions and feedback already covered. Record why a finding stopped.
+Ask **what would the author or users lose if we stayed silent?** Judge the [benefit of sending](PRINCIPLES.md) separately from the value of investigating. Omit speculation, minor distractions and feedback already covered. Record why a finding stopped.
 
 Keep non-blocking feedback private unless the new evidence applies to a supported use, identifies a concrete decision it could change or verification work it would save before merge, and justifies the recipient's effort. Show what loss it could prevent, which open question it resolves, or how a measured trade-off affects the choice. For a test gap, demonstrate a regression the test misses in behavior the PR promises to protect.
 
-Reproduction, a severity label, an easy fix, missing coverage, novelty or effort already spent cannot establish that value alone.
+Reproduction, a severity label, an easy fix, missing coverage or novelty alone cannot establish that value.
 
 Repeatability under test does not establish frequency in use. API popularity says little about a specific option combination. A wrong query result alone cannot establish lasting damage. Mark unknown consequences and narrow claims as evidence changes.
 
