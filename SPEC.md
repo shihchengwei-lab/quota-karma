@@ -1,12 +1,12 @@
 # Quota Karma · Product specification
 
-**Quota Karma v0.2.1 · Updated December 23, 2026**
+**Quota Karma v0.3.0 · Updated December 24, 2026**
 
 **Current release.** Quota Karma helps an external contributor [plan the next contribution](#contribution-planning) and review **one open-source pull request (PR) at a time** with Codex and arc9. The reviewer chooses what to check, how much to spend and whether to speak. A review that ends without a comment is a complete outcome.
 
 Use the [product principles](PRINCIPLES.md) for tradeoffs. This document defines the current release contract.
 
-| Decision | v0.2.1 requirements |
+| Decision | v0.3.0 requirements |
 | --- | --- |
 | What can I ask Codex to do? | [Scope](#scope) · [First use](#first-use) |
 | Which PRs qualify? | [Fixed rules and preferences](#picking-a-pr) |
@@ -28,7 +28,7 @@ Start with [Contribution Planning](#contribution-planning), a repository, a spec
 | A pre-existing issue falls outside the PR's promise | Evaluate it separately against the current default branch. Keep the PR author out of that decision. |
 | A possible security issue arises | Stop the public path for that finding and point the user to the project's official private reporting instructions. If no channel is known, say so and stop. |
 
-No maintainer mode, batch review, unattended posting, independent default-branch bug hunting, private security case management, automated security reporting, fix PRs, issue claiming, translation campaigns or feature proposals in v0.2.1. Users may still select PRs that change documentation or tests.
+No maintainer mode, batch review, unattended posting, independent default-branch bug hunting, private security case management, automated security reporting, fix PRs, issue claiming, translation campaigns or feature proposals in v0.3.0. Users may still select PRs that change documentation or tests.
 
 ## Contribution Planning
 
@@ -158,13 +158,13 @@ Repeatability under test does not establish frequency in use. API popularity say
 
 | Destination | Evidence and limits |
 | --- | --- |
-| PR discussion | Focus each message on one decision the author can act on. Group triggers only when they support the same decision. Follow the project's language and AI rules. Give the revision and, for each trigger, a copyable minimal example, expected and actual results and observed cost. Rerun each pinned example and verify outputs before requesting approval. |
+| PR discussion | Apply the threshold to each finding. Combine worthwhile findings on the same PR when one readable message saves the author effort. Keep each action clear. Follow the project's language and AI rules. Give the revision and, for each trigger, a copyable minimal example, expected and actual results and observed cost. Rerun each pinned example and verify outputs before requesting approval. |
 | [Separate issue](WORKFLOW-issue.md) | Verify a pre-existing problem on a supported entry point at a pinned current default-branch revision. Check the official reporting route, templates, existing issues and fixes. If already covered, record the link and stop. Otherwise include the environment, commands, expected and actual results and impact. Link the issue privately to the originating review without counting a second PR. |
 
 ### Approve and verify delivery
 
 1. Explain the claim, evidence and limits in the reviewer's language. The reviewer must be able to explain the message and answer questions. Use an example or invite a restatement to clear up misunderstandings. No quiz is required.
-2. Obtain explicit approval for each exact message and destination, tied to the finding, evidence, revision and relevant discussion. A separate issue needs its own approval.
+2. Obtain explicit approval for each exact message and destination, tied to every included finding, evidence, revision and relevant discussion. A separate issue needs its own approval.
 3. Refresh the target, discussion and related fixes before sending. Stop on a duplicate or resolved claim. Reassess changed context and renew approval if the text changes or the original approval no longer applies.
 4. Record the attempt. Verify the account, posted text and permanent link. If the response is lost, mark delivery unknown and reconcile before considering a retry. A timeout alone never justifies reposting.
 

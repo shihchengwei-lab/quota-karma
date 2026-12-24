@@ -52,7 +52,7 @@ Choose one PR → Approve scope and cost → Independent review → Verify the e
 
 The tools pin the two revisions, count attempts and check that a reproduction matches the report. Codex interprets the project's promises, looks for contrary evidence and checks whether someone already raised the issue. You decide whether the result deserves the author's time.
 
-A finding can stay private even after you confirm it. If you want Codex to post, it needs separate approval for the exact text and destination. If delivery is uncertain, it checks GitHub before any further action.
+A finding can stay private even after you confirm it. You can [combine several findings in one comment](scripts/README.md#findings-and-comments) on the same PR. Codex reruns each example separately. You approve the exact message and destination once. Changing any included finding requires fresh approval. If delivery is uncertain, it checks GitHub before any further action.
 
 ## Responsible Reviewing
 

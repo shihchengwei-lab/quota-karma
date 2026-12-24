@@ -88,6 +88,8 @@ Use `dispose PR --finding ID --disposition kept_private` if the review ends ther
 
 For a permitted public comment, extend the report with the publication fields below and use `prepare`. Keep the technical evidence unchanged. The draft, policy, replay and discussion can change without creating another observation. Each new prepared version needs its own approval. Both the current review authorization and the report must permit public drafting.
 
+For a combined message use `prepare PR --finding A --report a.json --finding B --report b.json`. Pair IDs and reports in order. Each report supplies its own reproduction and justification, with the same full draft, policy and discussion. Show the entire message and every finding. Use the first ID with `--finding` for approval, preflight and publication of the whole message. Replacing or withdrawing any member cancels the shared draft. Recheck all remaining findings before preparing another message.
+
 ## Manual comments
 
 When the reviewer says they posted, read `discussion PR`, match the actual message to the reviewed issue and select its permalink. Use the returned `discussion_digest` and repeat `--finding` for each observation covered by this comment. One example after the common prefix is `record-comment PR --url LINK --discussion DIGEST --finding FIRST --finding SECOND --close`.

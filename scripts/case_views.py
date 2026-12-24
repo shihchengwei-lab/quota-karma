@@ -41,20 +41,31 @@ def review_state(case: dict[str, Any]) -> str:
             "superseded": "superseded"}.get(kind, "invalid")
 
 
-def pending_publications(case: dict) -> list[tuple[dict, dict]]:
-    return [(session, finding) for session in _review_sessions(case)
-            for finding in session["findings"]
-            if finding["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}]
+def formal_comments(session):
+    """Expose old single-finding states alongside session comments without rewriting history."""
+    for finding in session["findings"]:
+        state = finding.get("state", {})
+        if state.get("kind") in {"prepared", "approved", "publication_unknown", "published",
+                                 "legacy_publication_unknown", "legacy_published"}:
+            yield [finding["id"]], state
+    for comment in session.get("comments", []):
+        if comment["kind"] != "manual":
+            yield comment["finding_ids"], comment
+
+
+def pending_publications(case: dict):
+    return [(session, ids, state) for session in _review_sessions(case)
+            for ids, state in formal_comments(session)
+            if state["kind"] in {"publication_unknown", "legacy_publication_unknown"}]
 
 
 def public_comments(case: dict[str, Any]) -> list[dict[str, Any]]:
     comments = list(case.get("legacy_public_comments", []))
     comments.extend(case.get("manual_comments", []))
     for session in _review_sessions(case):
-        for finding in session.get("findings", []):
-            state = finding.get("state", {})
-            if state.get("kind") in {"published", "legacy_published"}:
-                comments.append(state["publication"])
+        comments.extend(c for c in session.get("comments", []) if c["kind"] == "manual")
+        comments.extend(state["publication"] for _, state in formal_comments(session)
+                        if state["kind"] in {"published", "legacy_published"})
     return list({item["url"]: item for item in comments}.values())
 
 

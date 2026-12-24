@@ -2,7 +2,7 @@
 
 [Proposal index](README.md) / [Product principles](../../PRINCIPLES.md)
 
-Planned, outside v0.2.1. These rules cover public reviews of other people's PRs. Track [issue contributions](contribution-mode.md#track-how-others-use-issue-evidence) separately.
+Planned, outside v0.3.0. These rules cover public reviews of other people's PRs. Track [issue contributions](contribution-mode.md#track-how-others-use-issue-evidence) separately.
 
 ## Decision rules
 

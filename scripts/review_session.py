@@ -12,15 +12,15 @@ from workspace import Workspace, REGISTRY, as_json
 from typing import Any
 
 from case_views import (_review_sessions, _session, public_comments, check_view_targets,
-                        pending_publications, private_referral_only, refresh_views)
+                        formal_comments, pending_publications, private_referral_only, refresh_views)
 from arc9_bridge import validate_timeout
 from finding_evidence import technical_evidence
-from review_policy import require_public_policy
+from review_policy import require_policy, require_public_policy
 from materials_contract import CONTRACT_VERSION, canonical_bytes as material_bytes, materials_sha256
 
 
 SCHEMA_VERSION = 3
-WORKFLOW_VERSION = "2.2"
+WORKFLOW_VERSION = "2.3"
 SESSION_SCHEMA_VERSION = 2
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PR_URL = re.compile(
@@ -305,8 +305,13 @@ def _pending(session: dict, *, settling: tuple[str, ...] = ()) -> list[str]:
         pending.extend(item["id"] for item in _obligation_view(part) if item["state"]["kind"] == "pending")
         pending.extend(item["id"] for item in part["results"]
                        if _triage_view(session, item)["kind"] == "untriaged")
+    resolved = set(settling)
+    for comment in session.get("comments", []):
+        if comment["kind"] in {"published", "manual"}:
+            resolved.update(comment["finding_ids"])
     pending.extend(item["id"] for item in session["findings"]
-                   if item["state"]["kind"] in OPEN_FINDING_STATES and item["id"] not in settling)
+                   if item.get("state", {}).get("kind", "open") in OPEN_FINDING_STATES
+                   and item["id"] not in resolved)
     return pending
 
 
@@ -404,6 +409,8 @@ def _validate_session(session: dict[str, Any], pr_url: str) -> list[str]:
         elif finding.get("channel") not in {"public", "private_security"}:
             issues.append(f"Finding {finding.get('id')} has an invalid channel")
         kind = finding.get("state", {}).get("kind")
+        if "comments" in session and "state" not in finding and finding["channel"] == "technical":
+            kind = "open"
         if kind not in OPEN_FINDING_STATES | TERMINAL_FINDING_STATES:
             issues.append(f"Finding {finding.get('id')} has an invalid state")
         if kind in {"prepared", "approved", "publication_unknown", "published"}:
@@ -434,6 +441,7 @@ def _validate_session(session: dict[str, Any], pr_url: str) -> list[str]:
         for result in part["results"]:
             if result["triage"] != _triage_view(session, result):
                 issues.append(f"Invalid findings for result {result['id']}")
+    _validate_comments(session, pr_url)
     pending = _pending(session)
     if status.get("kind") == "completed" and pending:
         issues.append("Completed session has pending work")
@@ -444,10 +452,119 @@ def _validate_session(session: dict[str, Any], pr_url: str) -> list[str]:
     # user_stop checks pending work at the time of the decision. Reconciliation
     # can later resolve the final delivery without resuming a stopped review.
     if status.get("kind") == "user_stopped" and not pending and not any(
-        finding["state"]["kind"] in {"published", "legacy_published"} for finding in session["findings"]
+        state["kind"] in {"published", "legacy_published"} for _, state in formal_comments(session)
     ):
         issues.append("Stopped session has neither pending work nor a resolved publication")
     return issues
+
+
+def _delivery(session, fid):
+    for ids, state in formal_comments(session):
+        if fid in ids:
+            return state
+    return next((c for c in session.get("comments", []) if fid in c["finding_ids"]), None)
+
+
+def _discard_drafts(session, ids):
+    """Changing any member cancels the whole draft, leaving its other findings available."""
+    for fid in ids:
+        finding = _finding(session, fid)
+        if finding.get("state", {}).get("kind") in {"prepared", "approved", "legacy_prepared_unapproved"}:
+            finding["state"] = {"kind": "open"}
+    if "comments" in session:
+        session["comments"] = [c for c in session["comments"]
+                               if c["kind"] not in {"prepared", "approved"}
+                               or set(ids).isdisjoint(c["finding_ids"])]
+
+
+def replay_receipt(result):
+    # The runner already compares typed values with the finding. Keep its actual run evidence.
+    return {"digest": digest(result), **{k: v for k, v in result.items() if k not in {"expected", "actual"}}}
+
+
+def _artifact_id(session, ids, body):
+    return digest([session["id"], ids, body])
+
+
+def comment_reports(session, ids, artifact):
+    if "report" in artifact:  # Original approved bytes and replay for a pre-2.3 draft.
+        return [(artifact["report"], artifact["replay"])]
+    reports = []
+    for fid, check in zip(ids, artifact["checks"], strict=True):
+        evidence = _finding(session, fid)["evidence"]
+        report = {**evidence, "policy": artifact["policy"],
+                  "discussion_digest": digest(artifact["snapshot"]),
+                  "discussion_check": check["discussion_check"], "why_comment": check["why_comment"],
+                  "verification": {**evidence["verification"], "replay": check["recipe"]},
+                  "comment": {"draft": artifact["draft"], "snippet": check["snippet"]}}
+        reports.append((report, check["receipt"]))
+    return reports
+
+
+def _validate_comments(session, pr_url):
+    if "comments" not in session:
+        return
+    if not isinstance(session["comments"], list):
+        raise ValueError("Expected a comment list")
+    claimed = set()
+    manual = {fid for c in session["comments"] if c["kind"] == "manual" for fid in c["finding_ids"]}
+    for comment in session["comments"]:
+        ids, kind = comment["finding_ids"], comment["kind"]
+        if not isinstance(ids, list) or len(set(ids)) != len(ids):
+            raise ValueError("Invalid comment references")
+        for fid in ids:
+            finding = _finding(session, fid)
+            state = finding.get("state", {})
+            if finding["channel"] == "private_security":
+                raise ValueError("Private finding in public comment")
+            if kind == "manual" and state.get("disposition") in {"kept_private", "handled_by_reviewer"}:
+                continue
+            if state.get("kind", "open") != "open" or fid in claimed:
+                raise ValueError("Conflicting comment references")
+            if kind != "manual":
+                if fid in manual or finding["channel"] != "technical":
+                    raise ValueError("Expected an available technical finding")
+                claimed.add(fid)
+        if kind == "manual":
+            if (comment["session_id"] != session["id"] or ids != sorted(ids)
+                    or not comment["author"].strip() or not comment["recorded_at"]
+                    or not all(re.fullmatch("[0-9a-f]{64}", comment[k])
+                               for k in ("body_digest", "discussion_digest"))
+                    or set(comment) != {"kind", "session_id", "finding_ids", "author", "recorded_at",
+                                        "url", "body_digest", "discussion_digest"}):
+                raise ValueError("Invalid manual delivery")
+            continue
+        stages = {"prepared": set(), "approved": {"approval"},
+                  "publication_unknown": {"approval", "attempt"},
+                  "published": {"approval", "attempt", "publication"}}
+        if not ids or set(comment) != {"kind", "finding_ids", "artifact"} | stages[kind]:
+            raise ValueError("Invalid publication state")
+        artifact = comment["artifact"]
+        body = {k: v for k, v in artifact.items() if k != "id"}
+        if (set(body) != {"checks", "snapshot", "policy", "draft"}
+                or artifact["id"] != _artifact_id(session, ids, body)
+                or not artifact["draft"].strip()
+                or (artifact["snapshot"]["head"], artifact["snapshot"]["base"]) != (session["head"], session["base"])):
+            raise ValueError("Changed comment or references")
+        for report, receipt in comment_reports(session, ids, artifact):
+            # A later policy change can block sending but must not block reconciliation.
+            require_policy(report["policy"], public=True)
+            if receipt["verified"] is not True or report["pr_url"] != pr_url:
+                raise ValueError("Unverified comment")
+        if "approval" in comment:
+            approval = comment["approval"]
+            event = approval["user_event"]
+            if (approval["artifact_id"] != artifact["id"] or event["kind"] != "explicit_user_instruction"
+                    or not event["reference"].strip()):
+                raise ValueError("Missing approval for the exact comment")
+        if "attempt" in comment:
+            attempt = comment["attempt"]
+            if (attempt["artifact_id"] != artifact["id"] or not attempt["author"].strip()
+                    or not attempt["started_at"]
+                    or attempt["body_digest"] != hashlib.sha256(artifact["draft"].encode()).hexdigest()):
+                raise ValueError("Attempt does not match approved comment")
+        if "publication" in comment and not comment["publication"]["recorded_at"]:
+            raise ValueError("Missing delivery time")
 
 
 def _validate_manual_comments(case: dict) -> None:
@@ -455,7 +572,16 @@ def _validate_manual_comments(case: dict) -> None:
     if not isinstance(manual, list):
         raise ValueError("Expected a list of manually posted comments")
     handled = {(s["id"], f["id"]) for s in _review_sessions(case) for f in s["findings"]
-               if f["state"].get("disposition") == "handled_by_reviewer"}
+               if f.get("state", {}).get("disposition") == "handled_by_reviewer"}
+    if len(pending_publications(case)) > 1:
+        raise ValueError("Multiple pending deliveries")
+    urls = [c["url"].casefold() for c in case.get("legacy_public_comments", [])]
+    urls += [c["url"].casefold() for s in _review_sessions(case) for c in s.get("comments", [])
+            if c["kind"] == "manual"]
+    urls.extend(state["publication"]["url"].casefold() for s in _review_sessions(case)
+                for _, state in formal_comments(s) if state["kind"] in {"published", "legacy_published"})
+    if any(s.get("comments") for s in _review_sessions(case)) and len(urls) != len(set(urls)):
+        raise ValueError("Duplicate delivery")
     if not manual and not handled:
         return
     linked = set()
@@ -483,8 +609,8 @@ def _validate_manual_comments(case: dict) -> None:
 
 def validate_registry(data: Any) -> list[dict[str, str]]:
     if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION \
-            or data.get("workflow_version") != WORKFLOW_VERSION:
-        return [{"field": "schema_version", "message": "Expected registry schema 3 and workflow 2.2"}]
+            or data.get("workflow_version") not in {"2.2", WORKFLOW_VERSION}:
+        return [{"field": "schema_version", "message": "Expected registry schema 3 and workflow 2.2 or 2.3"}]
     if type(data.get("generation", 0)) is not int or data.get("generation", 0) < 0:
         return [{"field": "generation", "message": "Expected a nonnegative integer"}]
     cases = data.get("cases")
@@ -514,6 +640,8 @@ def validate_registry(data: Any) -> list[dict[str, str]]:
             prior_count = len(issues)
             for session in sessions:
                 try:
+                    if "comments" in session and data["workflow_version"] != WORKFLOW_VERSION:
+                        raise ValueError("Session comments require workflow 2.3")
                     messages = _validate_session(session, key)
                 except (KeyError, TypeError, ValueError, AttributeError) as exc:
                     messages = [f"Invalid session record: {exc}"]
@@ -573,7 +701,7 @@ def load_registry(workspace: Workspace) -> dict:
 
 
 class ReviewStore:
-    """The only writer for ReviewSession V2.2 authority facts."""
+    """The only writer for review sessions and their comments."""
 
     def __init__(self, workspace: Workspace):
         self.workspace = workspace
@@ -635,6 +763,9 @@ class ReviewStore:
 
     def save(self) -> None:
         output = self.data
+        if output["workflow_version"] == "2.2" and any(
+                "comments" in s for case in output["cases"] for s in _review_sessions(case)):
+            output["workflow_version"] = WORKFLOW_VERSION
         issues = validate_registry(output)
         if issues:
             raise ValueError("Invalid update: " + "; ".join(f"{x['field']} {x['message']}" for x in issues))
@@ -681,10 +812,9 @@ class ReviewStore:
             if case["review"].get("kind") != "screened_out" or public_comments(case):
                 raise ValueError("Cannot start a session for this case")
             case["review"] = {"kind": "sessions", "current_session_id": None, "sessions": []}
+        if pending_publications(case):
+            raise ValueError("Reconcile uncertain publication before starting a new session")
         for existing in case["review"]["sessions"]:
-            for finding in existing.get("findings", []):
-                if finding["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}:
-                    raise ValueError("Reconcile uncertain publication before starting a new session")
             if existing["id"] == wanted:
                 if case["review"]["current_session_id"] != wanted:
                     raise ValueError("Cannot reuse a superseded session")
@@ -937,12 +1067,15 @@ class ReviewStore:
         }
         finding = {"id": digest(identity), **identity, "state": {"kind": "open"}}
         if channel == "technical":
-            finding["evidence"] = report
+            finding["evidence"] = deepcopy(report)
         existing = next((item for item in session["findings"] if item["id"] == finding["id"]), None)
         if existing is None:
+            if channel == "technical":
+                session.setdefault("comments", [])
+                del finding["state"]
             session["findings"].append(finding)
             self.save()
-            return finding
+            return deepcopy(finding)
         return deepcopy(existing)
 
     def check_preparation(self, pr_url: str, finding_id: str, report: dict) -> dict:
@@ -954,8 +1087,9 @@ class ReviewStore:
         finding = _finding(session, finding_id)
         if finding["channel"] not in {"technical", "public"}:
             raise ValueError("Private findings cannot be prepared for publication")
-        if finding["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown",
-                                         "published", "legacy_published", "disposed"}:
+        decision = _delivery(session, finding_id) or finding.get("state", {})
+        if decision.get("kind") in {"manual", "publication_unknown", "legacy_publication_unknown",
+                                    "published", "legacy_published", "disposed"}:
             raise ValueError("Finding cannot be prepared again")
         if finding["channel"] == "technical":
             require_public_policy(session, report)
@@ -968,6 +1102,8 @@ class ReviewStore:
         finding = self._check_preparation(pr_url, finding_id, report)
         if not draft.strip() or (finding["channel"] == "technical" and report["comment"]["draft"] != draft):
             raise ValueError("Draft does not match the report")
+        if finding["channel"] == "technical":
+            return self.prepare_comment(pr_url, [finding_id], [report], [replay], snapshot)
         body = {"finding_id": finding_id, "report": report, "draft": draft,
                 "snapshot": snapshot, "replay": replay}
         artifact = {"id": digest(body), **body}
@@ -975,39 +1111,62 @@ class ReviewStore:
         self.save()
         return artifact
 
+    def prepare_comment(self, pr_url, ids, reports, replays, snapshot):
+        session = self._active(pr_url)
+        if not ids or len(ids) != len(set(ids)):
+            raise ValueError("Select distinct findings")
+        draft, policy = reports[0]["comment"]["draft"], reports[0]["policy"]
+        checks = []
+        for fid, report, replay in zip(ids, reports, replays, strict=True):
+            finding = self._check_preparation(pr_url, fid, report)
+            if (finding["channel"] != "technical" or report["comment"]["draft"] != draft
+                    or report["policy"] != policy or report["discussion_digest"] != digest(snapshot)):
+                raise ValueError("All findings must share the draft, policy and discussion")
+            checks.append({"discussion_check": report["discussion_check"], "why_comment": report["why_comment"],
+                           "snippet": report["comment"]["snippet"], "recipe": report["verification"]["replay"],
+                           "receipt": replay_receipt(replay)})
+        body = {"draft": draft, "snapshot": snapshot, "policy": policy, "checks": checks}
+        artifact = {"id": _artifact_id(session, ids, body), **body}
+        _discard_drafts(session, ids)
+        session.setdefault("comments", []).append({"kind": "prepared", "finding_ids": ids, "artifact": artifact})
+        self.save()
+        return artifact
+
     def approve_prepared(self, pr_url: str, finding_id: str, prepared_id: str,
                          *, user_event: dict[str, str]) -> dict[str, Any]:
-        finding = _finding(self._active(pr_url), finding_id)
-        state = finding["state"]
-        if state["kind"] != "prepared" or state["artifact"]["id"] != prepared_id:
+        state = _delivery(self._active(pr_url), finding_id)
+        if not state or state["kind"] != "prepared" or state["artifact"]["id"] != prepared_id:
             raise ValueError("Only the currently displayed draft can be approved")
         if not isinstance(user_event.get("reference"), str) or user_event.get("kind") != "explicit_user_instruction" or not user_event["reference"].strip():
             raise ValueError("Approval requires an explicit user instruction")
         approval = {"artifact_id": prepared_id, "user_event": deepcopy(user_event),
                     "recorded_at": datetime.now(timezone.utc).isoformat()}
-        finding["state"] = {"kind": "approved", "artifact": state["artifact"], "approval": approval}
+        state.update(kind="approved", approval=approval)
         self.save()
         return approval
 
     def approved_artifact(self, pr_url: str, finding_id: str) -> dict[str, Any]:
-        finding = _finding(self._active(pr_url), finding_id)
-        return deepcopy(self._approved(finding)["artifact"])
+        return deepcopy(self._approved(pr_url, finding_id)["artifact"])
 
-    @staticmethod
-    def _approved(finding: dict) -> dict:
-        if finding["state"]["kind"] != "approved":
+    def _approved(self, pr_url, finding_id):
+        state = _delivery(self._active(pr_url), finding_id)
+        if not state or state["kind"] != "approved":
             raise ValueError("Missing explicit approval")
-        return finding["state"]
+        return state
+
+    def approved_reports(self, pr_url, finding_id):
+        state = self._approved(pr_url, finding_id)
+        return deepcopy(comment_reports(self._active(pr_url), state.get("finding_ids", [finding_id]),
+                                        state["artifact"]))
 
     def begin_publish(self, pr_url: str, finding_id: str, *, snapshot: dict[str, Any], author: str) -> dict[str, Any]:
-        case, finding = self._case(pr_url), _finding(self._active(pr_url), finding_id)
-        for session in _review_sessions(case):
-            for other in session["findings"]:
-                if other["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}:
-                    raise ValueError("Reconcile the pending publication first")
-        state = self._approved(finding)
-        if finding["channel"] == "technical":
-            require_public_policy(self._active(pr_url), state["artifact"]["report"])
+        if pending_publications(self._case(pr_url)):
+            raise ValueError("Reconcile the pending publication first")
+        state = self._approved(pr_url, finding_id)
+        session = self._active(pr_url)
+        if _finding(session, finding_id)["channel"] == "technical":
+            for report, _ in self.approved_reports(pr_url, finding_id):
+                require_public_policy(session, report)
         if digest(snapshot) != digest(state["artifact"]["snapshot"]):
             raise ValueError("PR changed. Prepare and approve again")
         if not isinstance(author, str) or not author.strip():
@@ -1015,17 +1174,14 @@ class ReviewStore:
         attempt = {"artifact_id": state["artifact"]["id"],
                    "body_digest": hashlib.sha256(state["artifact"]["draft"].encode("utf-8")).hexdigest(),
                    "author": author.strip().casefold(), "started_at": datetime.now(timezone.utc).isoformat()}
-        finding["state"] = {"kind": "publication_unknown", "artifact": state["artifact"],
-                            "approval": state["approval"], "attempt": attempt}
+        state.update(kind="publication_unknown", attempt=attempt)
         self.save()
         return attempt
 
-    def pending_publication(self, pr_url: str) -> tuple[dict, dict]:
-        session, finding = self._pending_publication(pr_url)
-        view = _materialize(deepcopy(session))
-        return view, _finding(view, finding["id"])
+    def pending_publication(self, pr_url: str):
+        return deepcopy(self._pending_publication(pr_url))
 
-    def _pending_publication(self, pr_url: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    def _pending_publication(self, pr_url: str):
         found = pending_publications(self._case(pr_url))
         if len(found) != 1:
             raise ValueError("Expected a single pending publication")
@@ -1034,21 +1190,17 @@ class ReviewStore:
     def confirm_publish(self, pr_url: str, finding_id: str, comment_url: str,
                         *, recorded_at: str | None = None) -> dict[str, Any]:
         case = self._case(pr_url)
-        session, finding = self._pending_publication(pr_url)
-        if finding["id"] != finding_id:
+        session, ids, state = self._pending_publication(pr_url)
+        if finding_id not in ids:
             raise ValueError("No matching publication attempt")
         prefix = normalize_pr_url(pr_url) + "#issuecomment-"
         if not comment_url.startswith(prefix) or not comment_url[len(prefix):].isdigit():
             raise ValueError("Comment URL belongs to another PR")
         publication = {"url": comment_url, "recorded_at": recorded_at or datetime.now(timezone.utc).isoformat()}
-        state = finding["state"]
         if state["kind"] == "legacy_publication_unknown":
-            finding["state"] = {"kind": "legacy_published", "publication": publication,
-                                "legacy_attempt": state["attempt"]}
+            state.update(kind="legacy_published", publication=publication, legacy_attempt=state.pop("attempt"))
         else:
-            finding["state"] = {"kind": "published", "artifact": state["artifact"],
-                                "approval": state["approval"], "attempt": state["attempt"],
-                                "publication": publication}
+            state.update(kind="published", publication=publication)
         _ensure_follow_up(case)
         if session["id"] == case["review"].get("current_session_id"):
             _maybe_complete(case)
@@ -1062,13 +1214,13 @@ class ReviewStore:
         session = self._current(pr_url)
         if session["status"]["kind"] not in {"reviewing", "completed"}:
             raise ValueError("Expected an active or completed review")
-        if any(f["state"]["kind"] in {"publication_unknown", "legacy_publication_unknown"}
-               for s in _review_sessions(case) for f in s["findings"]):
+        if pending_publications(case):
             raise ValueError("Reconcile the pending publication first")
         ids = sorted(set(finding_ids))
         existing = next((c for c in public_comments(case) if c["url"].casefold() == url.casefold()), None)
         if existing:
-            if (existing not in case.get("manual_comments", []) or existing["body_digest"] != body_digest
+            if ((existing.get("kind") != "manual" and existing not in case.get("manual_comments", []))
+                    or existing["body_digest"] != body_digest
                     or existing["author"] != author or existing["session_id"] != session["id"]
                     or existing["finding_ids"] != ids):
                 raise ValueError("Comment already recorded with different evidence or delivery")
@@ -1081,9 +1233,9 @@ class ReviewStore:
         now = datetime.now(timezone.utc).isoformat()
         selected = [_finding(session, fid) for fid in ids]
         for finding in selected:
-            state = finding["state"]
+            state = _delivery(session, finding["id"]) or finding.get("state", {"kind": "open"})
             if (finding["channel"] == "private_security" or
-                    (state["kind"] not in {"open", "prepared", "approved", "legacy_prepared_unapproved"}
+                    (state["kind"] not in {"open", "prepared", "approved", "legacy_prepared_unapproved", "manual"}
                      and state.get("disposition") not in {"kept_private", "handled_by_reviewer"})):
                 raise ValueError("Cannot link this finding to a manual comment")
         if (close or not ids) and _pending(session, settling=tuple(ids)):
@@ -1091,16 +1243,11 @@ class ReviewStore:
         if private_referral_only(self._case_view(case)):
             raise ValueError("Cannot record a public comment on a private referral")
 
-        for finding in selected:
-            prior = finding["state"]
-            if prior.get("disposition") != "handled_by_reviewer":
-                finding["state"] = {"kind": "disposed", "disposition": "handled_by_reviewer", "at": now}
-                if prior.get("disposition") == "kept_private":
-                    finding["state"]["previous_disposition"] = prior
-        _maybe_complete(case, at=now)
-        record = {"url": url, "author": author, "recorded_at": now, "body_digest": body_digest,
+        _discard_drafts(session, ids)
+        record = {"kind": "manual", "url": url, "author": author, "recorded_at": now, "body_digest": body_digest,
                   "discussion_digest": discussion_digest, "session_id": session["id"], "finding_ids": ids}
-        case.setdefault("manual_comments", []).append(record)
+        session.setdefault("comments", []).append(record)
+        _maybe_complete(case, at=now)
         _ensure_follow_up(case)
         if close:
             case["lifecycle"].update(next_action="none", outcome="closed")
@@ -1113,8 +1260,11 @@ class ReviewStore:
         if disposition not in {"withdrawn", "fixed_before_publication", "kept_private"}:
             raise ValueError("Invalid disposition")
         case, finding = self._case(pr_url), _finding(self._active(pr_url), finding_id)
-        if finding["state"]["kind"] not in {"open", "prepared", "approved", "legacy_prepared_unapproved"}:
+        session = self._active(pr_url)
+        state = _delivery(session, finding_id) or finding.get("state", {"kind": "open"})
+        if state["kind"] not in {"open", "prepared", "approved", "legacy_prepared_unapproved"}:
             raise ValueError("Finding cannot be disposed")
+        _discard_drafts(session, [finding_id])
         finding["state"] = {"kind": "disposed", "disposition": disposition,
                             "at": datetime.now(timezone.utc).isoformat()}
         _maybe_complete(case)

@@ -38,7 +38,7 @@ Use an isolated build for the exact revision. Check available disk space and war
 
 Record the technical finding before deciding whether to speak. Save expected and observed results independently of any draft. If the project restricts AI communication, follow its rules and keep the finding private. Use `kept_private` when no public action remains.
 
-When permitted, prepare an [author-facing draft](PR-comment-template.md) for each worthwhile claim. Recheck duplicates and policy. The tool verifies the evidence fields and reruns the example. The human checks meaning, usefulness, disclosure obligations and final wording. Record their explicit decision for that exact draft only.
+When permitted, prepare an [author-facing draft](PR-comment-template.md) for the proposed message. Check usefulness, duplicates and policy for every included claim. The tool verifies each example separately. The human checks meaning, usefulness, disclosure obligations and final wording. Record their explicit decision for that exact draft only.
 
 Before sending, refresh the target and repeat the checks. A changed revision, context, claim or output requires reassessment. If the approved text needs revision, prepare it again and obtain fresh approval. After a send, verify the account, text and permanent link. Never retry uncertain delivery. Use reconciliation.
 

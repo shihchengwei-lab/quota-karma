@@ -2,6 +2,12 @@
 
 [Installation](setup.md) · [Automated tests](https://github.com/shihchengwei-lab/quota-karma/actions/workflows/tests.yml) · [Counting rules](statistics.md)
 
+## v0.3.0 · Several findings, one comment
+
+Each example is replayed independently. One approval covers the entire message. The [workflow tests](../tests/test_workflow.py) cover changes to one finding, manual delivery of a subset, uncertain delivery after a timeout, reordered JSON fields and reuse of older approvals. All 135 offline tests passed locally on Windows with Python 3.12.
+
+[Upgrade guidance](setup.md) covers when a 2.2 registry starts requiring a 2.3 reader. Historical approvals and manual links stay in place.
+
 ## v0.2.1 · Consistent waiting limits
 
 The [workflow tests](../tests/test_workflow.py) check that planning, screening and review startup count the same waiting PRs, including changes between selection and startup. They cover missing and invalid lists, legacy PR links and fresh requests on archived cases. The [planning tests](../tests/test_planning.py) verify that reopening a review counts it once. The registry format is unchanged.

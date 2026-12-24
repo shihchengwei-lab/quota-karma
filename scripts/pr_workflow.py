@@ -151,7 +151,7 @@ def run(args):
     if action == "dispose":
         return store.dispose(url, args.finding, args.disposition)
     if action == "prepare":
-        return publication.prepare(store, url, args.finding, ws.read_json(args.report))
+        return publication.prepare(store, url, args.finding, [ws.read_json(path) for path in args.report])
     if action == "approve":
         return store.approve_prepared(url, args.finding, args.prepared,
                                       user_event={"kind": "explicit_user_instruction",
@@ -218,7 +218,9 @@ def parser():
     step("no-finding", "slice", "result", "basis")
     step("dispose", "finding").add_argument("--disposition", required=True,
                                             choices=("withdrawn", "fixed_before_publication", "kept_private"))
-    step("prepare", "finding", "report")
+    prepare = step("prepare")
+    for flag in ("--finding", "--report"):
+        prepare.add_argument(flag, action="append", required=True)
     step("approve", "finding", "prepared", "user-event")
     step("preflight", "finding")
     step("publish", "finding")

@@ -1,6 +1,6 @@
 # An author-facing PR comment
 
-Write in the language and format the project expects. Use one ordinary PR comment per actionable finding. Assume the author knows the PR. Include what they can verify and why it matters. Replace the placeholders and use the actual fenced snippet and results from the checked report.
+Write in the language and format the project expects. Use one ordinary PR comment when it helps the author address several findings together. Give each finding its own evidence and suggested action. Assume the author knows the PR. Include what they can verify and why it matters. Replace the placeholders and use the actual fenced snippet and results from the checked report.
 
 > At [reviewed revision], [supported operation and conditions] produces [observed effect on the user].
 >

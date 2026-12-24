@@ -4,6 +4,6 @@ These proposals grant no permissions and add no commands or acceptance requireme
 
 | Specification | Status | Decision |
 | --- | --- | --- |
-| [Review attribution](attribution.md) | Planned, outside v0.2.1 | What evidence supports counting a response to a review? |
-| [Contribution Mode](contribution-mode.md) | Planned, outside v0.2.1 | When should a contributor share evidence or propose a change in response to an issue? |
-| [Learning from prior work](learning-from-prior-work.md) | Planned, outside v0.2.1 | When should prior results restrict public feedback, change selection or suggest a preference for the user to confirm? |
+| [Review attribution](attribution.md) | Planned, outside v0.3.0 | What evidence supports counting a response to a review? |
+| [Contribution Mode](contribution-mode.md) | Planned, outside v0.3.0 | When should a contributor share evidence or propose a change in response to an issue? |
+| [Learning from prior work](learning-from-prior-work.md) | Planned, outside v0.3.0 | When should prior results restrict public feedback, change selection or suggest a preference for the user to confirm? |

@@ -46,43 +46,49 @@ def _snapshot(pr, session, draft):
     return snapshot
 
 
-def prepare(store, url, finding, report):
+def prepare(store, url, ids, reports):
     session = store.active(url)
-    store.check_preparation(url, finding, report)
-    replay = replay_report(report, url, session, store.workspace)
-    draft = report["comment"]["draft"]
+    if len(ids) != len(reports) or len(set(ids)) != len(ids):
+        raise ValueError("Pair each distinct finding with one report")
+    findings = [store.check_preparation(url, fid, report) for fid, report in zip(ids, reports)]
+    if len(ids) > 1 and any(f["channel"] != "technical" for f in findings):
+        raise ValueError("Only technical findings can share a draft")
+    replays = [replay_report(report, url, session, store.workspace) for report in reports]
+    draft = reports[0]["comment"]["draft"]
     pr = PullRequest(url)
     snapshot = _snapshot(pr, session, draft)
-    if digest(snapshot) != report["discussion_digest"]:
+    if any(digest(snapshot) != report["discussion_digest"] for report in reports):
         raise ValueError("Discussion changed since duplicate checking. Review the changes first.")
-    artifact = store.prepare(pr.url, finding, report=report, draft=draft,
-                             snapshot=snapshot, replay=replay)
+    if findings[0]["channel"] == "technical":
+        artifact = store.prepare_comment(pr.url, ids, reports, replays, snapshot)
+    else:
+        artifact = store.prepare(pr.url, ids[0], report=reports[0], draft=draft,
+                                 snapshot=snapshot, replay=replays[0])
+    evidence = [{key: report[key] for key in ("trigger", "usage_evidence", "impact",
+                                              "attribution_basis", "why_comment")} for report in reports]
     return {"prepared_id": artifact["id"], "destination": pr.url, "draft": draft,
-            "evidence": {key: report[key] for key in ("trigger", "usage_evidence", "impact",
-                                                       "attribution_basis", "why_comment")},
-            "approved": False}
+            "finding_ids": ids, "evidence": evidence[0] if len(ids) == 1 else evidence, "approved": False}
 
 
 def preflight(store, url, finding):
     artifact = store.approved_artifact(url, finding)
     session = store.active(url)
-    report = artifact["report"]
-    if (artifact["draft"] != report["comment"]["draft"]
-            or digest({k: v for k, v in artifact.items() if k != "id"}) != artifact["id"]):
-        raise ValueError("The approved artifact has changed.")
-    replay = replay_report(report, url, session, store.workspace)
-    if replay != artifact["replay"]:
-        raise ValueError("Replay changed. Prepare and approve again.")
+    for report, receipt in store.approved_reports(url, finding):
+        if artifact["draft"] != report["comment"]["draft"]:
+            raise ValueError("The approved artifact has changed.")
+        replay = replay_report(report, url, session, store.workspace)
+        expected = digest(receipt) if "report" in artifact else receipt["digest"]
+        if digest(replay) != expected:
+            raise ValueError("Replay changed. Prepare and approve again.")
     snapshot = _snapshot(PullRequest(url), session, artifact["draft"])
-    if snapshot != artifact["snapshot"]:
+    if digest(snapshot) != digest(artifact["snapshot"]):
         raise ValueError("The PR discussion or context has changed. Prepare and approve again.")
     return artifact
 
 
 def reconcile(store, url, *, expected_url=None):
     pr = PullRequest(url)
-    _, finding = store.pending_publication(pr.url)
-    state = finding["state"]
+    _, ids, state = store.pending_publication(pr.url)
     attempt = state["attempt"]
     matches = []
     for key, item in pr.discussion().items():
@@ -99,7 +105,7 @@ def reconcile(store, url, *, expected_url=None):
             matches.append(item["url"])
     if len(matches) != 1:
         raise ValueError("Delivery remains uncertain. Reconcile later without resending.")
-    publication = store.confirm_publish(pr.url, finding["id"], matches[0])
+    publication = store.confirm_publish(pr.url, ids[0], matches[0])
     return {"posted": publication["url"]}
 
 

@@ -9,16 +9,36 @@ import re
 
 from repro_runner import preflight, verify
 from finding_evidence import required_text, technical_evidence
-from review_session import normalize_pr_url
+from review_session import canonical, normalize_pr_url
 from review_policy import require_public_policy
 from workspace import Workspace
 
 FENCE = re.compile(r"```[^\n]*\n.+?\n```", re.DOTALL)
 
 
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Ambiguous JSON object")
+    return fields
+
+
 def _shows_result(draft: str, value) -> bool:
     if isinstance(value, str):
         return value.replace("\r\n", "\n") in draft
+    if isinstance(value, (dict, list)):
+        # Match the same typed JSON as the finding, regardless of object key order.
+        decoder = json.JSONDecoder(object_pairs_hook=_unique_fields)
+        expected = canonical(value)
+        opening = "{" if isinstance(value, dict) else "["
+        for match in re.finditer(re.escape(opening), draft):
+            try:
+                shown, _ = decoder.raw_decode(draft, match.start())
+                if canonical(shown) == expected:
+                    return True
+            except (ValueError, RecursionError):
+                continue
+        return False
     token = json.dumps(value, ensure_ascii=False, allow_nan=False)
     return re.search(r"(?<![\w.+-])" + re.escape(token) + r"(?!\w|\.\d)", draft) is not None
 
