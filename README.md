@@ -1,5 +1,7 @@
 ![Quota Karma — Turn leftover tokens into good karma. A boy watches from a tree and writes in a ledger as a traveler repairs a bridge where flowers and thorns grow together.](assets/banner.png)
 
+<p align="center"><sub><em>Meet <a href="assets/quill.md">Quill</a>, the Keeper of Karma. He keeps track of both the flowers and the thorns.</em></sub></p>
+
 # Quota Karma
 
 **Your AI quota may go unused. A maintainer's time never does.**
