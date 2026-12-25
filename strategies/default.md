@@ -1,9 +1,9 @@
 # General discovery
 
-Ask what the user wants to help with only if the request needs clarification. With no preference, look across active open-source projects. A supported behavior change with a clear way to check it is enough. No suspected defect, star count or adoption threshold is required.
+Ask what the user wants to help with only if the request needs clarification. With no preference, look across active open-source projects. Use the [selection criteria](../SPEC.md#picking-a-pr) to identify a behavior worth checking.
 
-Apply the [repository defaults](../SPEC.md#defaults-and-overrides) when choosing where to look. The screen command supplies the age, prior-review and pending-reply defaults. Interpret specific overrides in the private workspace and apply the same preferences when screening and starting. Never override [eligibility](../SPEC.md#picking-a-pr), project policy, isolation, duplicate checks or human consent.
+Translate the user’s preferences into private [screening options](../scripts/README.md#plan-the-next-step-offline). Use the same preferences through review startup.
 
-Use the [current discovery order](../SPEC.md#defaults-and-overrides), including the collaboration tie-breaker before variety. Stop at the first suitable PR unless the user asks to compare candidates. If nothing qualifies, explain why.
+Apply the [discovery order and defaults](../SPEC.md#defaults-and-overrides). Use [high-leverage discovery](high-leverage.md) only when selected.
 
-When given a PR URL, use direct selection. Do not add a search or rank it against unrelated PRs. Mention any pending-reply warning. Check for duplicate findings after review even when a second opinion is requested.
+When given a PR URL, use direct selection. Do not add a search or rank it against unrelated PRs. Mention any pending-reply warning. Continue with the [review workflow](../WORKFLOW.md#1-choose-and-agree).

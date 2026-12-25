@@ -23,8 +23,10 @@ For new installations follow the [setup and recovery guide](setup.md). Each stab
 ```text
 <active core>/
   VERSION                   Tool version, independent of the case schema
-  AGENTS.md                 Core instructions for Codex
-  WORKFLOW.md               PR review rules
+  AGENTS.md                 Task entry points for Codex
+  PRINCIPLES.md             Design tradeoffs
+  SPEC.md                   Current decision rules
+  WORKFLOW.md               Review sequence
   WORKFLOW-issue.md         Issues derived from a review
   PR-comment-template.md    Author-facing message template
   strategies/

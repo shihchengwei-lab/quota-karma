@@ -36,6 +36,7 @@ Refresh the list with Codex before planning. The offline `plan` command can sugg
 
 | You say | What happens |
 | --- | --- |
+| “Find a PR worth reviewing.” | Codex explains the first suitable candidate and asks before starting. |
 | “I use this project every day. Can I help review a PR with AI?” | Share the project link. Codex checks the rules for private AI-assisted review and public comments separately before suggesting a PR. |
 | “Review this PR.” | Supply a link. Codex checks the project rules, prior discussion and review cost. |
 | “Show me the smallest example that fails.” | Compare the same input before and after the change and explain the expected result. |

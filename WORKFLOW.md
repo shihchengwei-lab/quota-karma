@@ -1,51 +1,46 @@
 # Review one pull request
 
-Follow the [fixed rules and preferences](SPEC.md#picking-a-pr). Use [the core commands](scripts/README.md) with the private workspace. The project owner decides whether to invite AI participation. The reviewer decides whether to speak.
+Start with the [scope and fixed rules](SPEC.md#scope). At each step read the linked requirements before acting. On resumption inspect the case first. If facts changed, apply [reassessment](SPEC.md#when-evidence-changes) and resume at the affected step. Resolve uncertain delivery before further posting.
 
 ## 1. Choose and agree
 
-If the contributor uses a private commitments list, refresh it and [plan the next step](scripts/README.md#plan-the-next-step-offline) before discovery and check the candidate again before recommending it. Assess cross-project capacity, current tasks and archived comments in the target repository. Resolve stale or incomplete context with the contributor, including external workload when only the registry is available. Reassess changed contacts at startup. Keep all screening and authorization steps below.
-
-Start with [general discovery](strategies/default.md) unless the user selects another strategy. Check the official repository, contribution guide, AI policy, templates, applicable PR instructions and private reporting route. Keep policy sources and dates private. Distinguish checks for private analysis and public comments. Record verified silence as such. Defer if you cannot check. Respect prohibitions and skip work you cannot perform under the rules.
-
-Screen the PR. Check existing cases, its description, discussion, linked issues and related fixes. For an existing case, inspect its status and follow up rather than adding a duplicate. Explain the proposed change and the behavior worth checking. No bug prediction is required.
-
-Before recommending a review, explain what decision it could change and the cheapest useful check. Apply the [complexity budget](PRINCIPLES.md) without relying on the project's name. Include the cost of obtaining missing evidence. Check comparable external PRs for actual human responses and unanswered work. Leave the next reviewer's identity open and credit only demonstrated automation savings. If the benefit cannot justify the work, narrow the question or stop before requesting quota.
-
-Before starting, use [`arc9-settings`](scripts/README.md#arc9-handoff) to read the model, effort and tier selected by the installed runner. Present these with the PR, scope, likely calls, maximum calls and material build costs. Wait for explicit approval. Store its reference and the exact revisions. If any material term changes, stop and obtain renewed approval. Never guess remaining subscription quota.
+1. Apply [planning](SPEC.md#contribution-planning). If the contributor uses a commitments list, refresh it and [plan offline](scripts/README.md#plan-the-next-step-offline) before discovery and again for the candidate. Resolve missing or stale context with the contributor, including external work when only the registry is available.
+2. Apply [selection rules](SPEC.md#picking-a-pr) using the private strategy or [general discovery](strategies/default.md). Inspect comparable external PRs. Check the official contribution guide, AI policy, templates, review guidance, PR instructions and private reporting route. Save sources, dates and any verified policy silence privately.
+3. [Screen the PR](scripts/README.md#one-pr-at-a-time). Check its description, discussion, linked issues, related fixes and case history. Resume existing work instead of opening a duplicate.
+4. For planning or selection alone, report the result and stop. For a review, explain the recommendation. Read the installed settings via the [arc9 handoff](scripts/README.md#arc9-handoff). Present the [review terms](SPEC.md#one-review-one-authorization), wait for explicit approval and record its genuine reference.
 
 ## 2. Check independently
 
-Plan complete coverage of the pinned change. Assign each changed file once. For each slice, explain which outcomes, failures, stale states, variants and orderings apply. Record the applicable [review questions](SPEC.md#choose-the-arc9-review) as named obligations, including end-to-end cost for performance claims and evidence available after restart for deletion rules. Include direct dependencies and tests needed to interpret the change. Replan incomplete material instead of truncating the diff.
+Recheck eligibility and workload at startup. Pin the base and head revisions. Apply [review responsibilities](SPEC.md#review-responsibilities) to the [coverage plan](scripts/README.md#input-contracts). Use the [arc9 criteria](SPEC.md#choose-the-arc9-review) to choose the primary question. For each slice explain which successes, failures, stale states, variants and orderings apply. Record applicable questions as obligations.
 
-Use `arc9-run` for the issued slice. It reserves one attempt before dispatch, including on a retry. Keep other reviewers' opinions, guessed severity, private notes and later answers out of the arc9 input. For an authorized second perspective, check that the materials digest and final “Shared review criteria” block match across requests. Only the independent question should change. Treat the returned analysis as hypotheses. Settle only the questions actually answered by matching material. Track each finding independently.
+If a slice cannot fit, [replan within the tool limits](scripts/README.md#input-contracts). If complete coverage is impossible under the current plan and authorization, stop and explain why. Never truncate or silently expand the scope.
 
-## 3. Decide what helps
+Inspect the issued material. Follow the [handoff](scripts/README.md#arc9-handoff) once per approved attempt. Read the saved answer, settle only supported obligations and leave unverified claims open for step 3. Stop public handling of security concerns immediately. Use `refer` for a security-only result. For an authorized second perspective compare material digests and the final “Shared review criteria” block. Only the independent question should change.
 
-Recheck discussion, referenced issues and related fixes against each observation. Drop resolved points and repeated information. Identify what remains new about any open problem and look for evidence that would disprove it.
+<a name="3-decide-what-helps"></a>
 
-- What supported behavior should the user get? Establish it independently of the test output.
-- Can a real caller produce the entire trigger? Repeating a synthetic case says nothing about normal frequency.
-- Did this change introduce the discrepancy, or explicitly promise to fix it? Compare the same input on the base when needed. For unrelated existing defects, follow [the issue path](WORKFLOW-issue.md).
-- What cost did you actually observe? A widely used component does not tell you how many users hit this path. Do not extrapolate a local error into downstream damage.
-- What would waiting cost users? Keep that judgment separate from [whether to comment](SPEC.md#filtering-for-usefulness). Which decision could the new evidence change now, or what verification would it save the author? Keep weak, speculative or distracting points private, even if technically correct.
+## 3. Verify each finding
 
-Do not assign severity scores. If a possible security concern arises, stop that public path immediately. Give the user the official private reporting instructions when available. Do not post, manage a private case or reproduce sensitive details in public records. Use the referral action for a result with no remaining public work.
+Treat the answer as a hypothesis. Refresh discussion, linked issues and related fixes for each claim. Set aside resolved or duplicate points before running experiments. Apply the [evidence checks](SPEC.md#independent-review-and-verification). Check disk space, warn about significant downloads, CPU or time, limit retries and run the pinned example in isolation. Test the setup too. For example, vary evenly spaced request IDs across sampling buckets and compare with a known setting.
 
-## 4. Verify and obtain approval
+### Check the whole answer
 
-Use an isolated build for the exact revision. Check available disk space and warn about significant downloads, CPU or time. Limit retries. Keep account credentials and personal directories outside the build. Preserve a minimal, rerunnable example and its expected and actual outputs privately. If isolation or evidence is unavailable, withhold the comment.
+One finding can make a whole answer appear settled. Before an action could complete an active review, compare the saved answers with the registry. Record every verified finding, including those outside the message. If a claim remains unchecked or an answer is missing, defer that action, explain the gap and continue independent checks. Never resend to recover missing records.
 
-Record the technical finding before deciding whether to speak. Save expected and observed results independently of any draft. If the project restricts AI communication, follow its rules and keep the finding private. Use `kept_private` when no public action remains.
+After checking the claims, [classify each result](scripts/README.md#one-pr-at-a-time). Use `no-finding` only when no finding remains and no question about that result is pending. For each verified finding, save the rerunnable example and [record the observation](scripts/README.md#findings-and-comments) privately. Assess [usefulness](SPEC.md#filtering-for-usefulness) before drafting. Continue with independent questions. Use the [issue workflow](WORKFLOW-issue.md) for a pre-existing defect outside the PR’s promises.
 
-When permitted, prepare an [author-facing draft](PR-comment-template.md) for the proposed message. Check usefulness, duplicates and policy for every included claim. The tool verifies each example separately. The human checks meaning, usefulness, disclosure obligations and final wording. Record their explicit decision for that exact draft only.
+<a name="4-verify-and-obtain-approval"></a>
 
-Before sending, refresh the target and repeat the checks. A changed revision, context, claim or output requires reassessment. If the approved text needs revision, prepare it again and obtain fresh approval. After a send, verify the account, text and permanent link. Never retry uncertain delivery. Use reconciliation.
+## 4. Prepare and deliver
+
+Apply the [message and approval requirements](SPEC.md#publication-and-follow-up). For active reviews, [check the whole answer](#check-the-whole-answer) first. If delivery is uncertain, preserve the pending attempt and reconcile without resending. Otherwise, for a personal post, [register the verified message](scripts/README.md#manual-comments), finish outstanding work and apply the [manual closure exception](SPEC.md#close-the-review) if requested. In either case skip the send path.
+
+For a new message, recheck permission, usefulness and duplicates for each point. Prepare the [draft](PR-comment-template.md) and inspect each replay. Check the [speaker and recipients](SPEC.md#decide-what-to-send). Include these checks in any [authorized arc9 draft review](SPEC.md#choose-the-arc9-review) within the [call limit](SPEC.md#one-review-one-authorization). Explain the draft in the reviewer's language. Use an example or invite a restatement if needed. No quiz is required.
+
+Show the full text and destination. After explicit approval, refresh the target, discussion and related fixes. Recheck current project policy, disclosure, duplicates and [value](SPEC.md#filtering-for-usefulness) for each point before sending. Stop if any check fails. Run the [delivery checks](scripts/README.md#one-pr-at-a-time). Send only if they pass, then confirm delivery.
 
 ## 5. Finish and follow up
 
-Settle every result. For a useful review without a public comment, save the reason and conclude. For a comment, record who acts next. Keep follow-up evidence even after the review itself finishes. If later evidence materially changes a public claim, seek approval for a correction.
+Apply the [closure criteria](SPEC.md#close-the-review). [Check the whole answer](#check-the-whole-answer), record remaining [dispositions](scripts/README.md#one-pr-at-a-time) and check completion. Update the registry and rebuild the lists. Preserve user files and evidence needed by open questions. Stop after this PR.
 
-When the reviewer posts personally, [verify and record their comment](scripts/README.md#manual-comments). Link the findings it covers. If they ask to close, archive it after remaining review work is settled. Do not send a second message or infer an author response.
-
-Use the case registry for state. Rebuild the private lists from it. Record technical confirmation, attribution, author's action and verified repair independently. Archive when there is no further follow-up, regardless of merge status. Do not delete user files or evidence that another open question still needs. Stop after this PR.
+For a reply check, revisit the relevant discussions and changes, update who acts next and archive eligible cases. For a misleading claim, reassess the evidence and seek approval for the exact correction under step 4. The tool cannot prepare a new comment in a completed session. Explain that limit and keep the correction pending until a permitted route is available.

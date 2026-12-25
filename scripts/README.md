@@ -49,7 +49,7 @@ python -X utf8 -B scripts/pr_workflow.py --workspace $workspace plan
 python -X utf8 -B scripts/pr_workflow.py --workspace $workspace plan --candidate https://github.com/example/lib/issues/11 --capacity available --project clear --impact material --cost check --benefit "Help packagers verify Windows support" --simplest "Install one wheel"
 ```
 
-Handle obligations first. A matching `follow_up` identifies only the recorded task for discussion, even when time is tight. Confirm capacity before accepting it. Check `recent` for older tracked reviews with an unknown next actor. For new work, use `tight` if concurrent revisions and retests would strain capacity, or `crowded` if decisions are piling up at the project. Either condition or an unknown assessment means `defer`. The default three-PR pause counts only distinct waiting PRs. Assess issue pressure separately.
+Apply [planning requirements](../SPEC.md#contribution-planning) to the output. A matching `follow_up` identifies only the recorded task for discussion, even when time is tight. Confirm capacity before accepting it. Check `recent` for older tracked reviews with an unknown next actor. For new work, use `tight` if concurrent revisions and retests would strain capacity, or `crowded` if decisions are piling up at the project. Either condition or an unknown assessment means `defer`. See [selection limits](../SPEC.md#defaults-and-overrides) for which contacts count.
 
 Supply the impact (`minor` or `material`), benefit, cheapest alternative and cost (`check`, bounded `change` or `ongoing` maintenance). Missing context yields `clarify`. Beyond a check, minor impact or missing `--extra` evidence for the added cost yields `narrow`. A `consider` result permits discussion only. This optional planning aid never screens, approves, posts or changes the registry.
 
@@ -57,7 +57,7 @@ Use the same `--preferences` for `plan --candidate`, `screen` and `session-start
 
 Check `project_contacts` for current work and `archived_contacts` for prior public feedback. Comment registration times can be missing or later than posting. Check linked discussions before inferring recency or outstanding pressure. History alone adds no waiting PRs. If `candidate_contact` identifies an external entry for this PR, reconcile its scope and ownership before starting a new review. Never discard an outstanding obligation to pass screening.
 
-For a directly selected PR, `--direct` turns only the waiting limit into a warning alongside the usual discovery overrides. It cannot waive capacity, project pressure or duplicate checks. Reconcile uncertain publications even after stopping a review.
+Pass `--direct` for a [directly selected PR](../SPEC.md#defaults-and-overrides). Read the returned warnings before proceeding.
 
 ## One PR at a time
 
@@ -82,6 +82,8 @@ Use `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace ACTION PR` 
 
 ## Findings and comments
 
+Use the [publication criteria](../SPEC.md#publication-and-follow-up) to decide what to prepare and when approval applies.
+
 Record each observation with `finding PR --slice SLICE --result RESULT --obligation ID --report FILE`. The report identifies `pr_url`, `base_commit`, `head_commit`, `security` (`non_security`) and `security_basis`. Describe the `trigger`, `usage_evidence`, `expectation_basis`, `impact`, `attribution` and `attribution_basis`. Keep distinct `verification.expected` and `verification.result` values in the JSON types returned by the replay. A count of `0` is valid. Set `verification.confirmation_basis` only when independent evidence establishes the discrepancy. Keep that evidence in the private workspace.
 
 Use `dispose PR --finding ID --disposition kept_private` if the review ends there. Use `no-finding` only when there is no technical finding. Use `refer` for a security-only referral.
@@ -92,11 +94,13 @@ For a combined message use `prepare PR --finding A --report a.json --finding B -
 
 ## Manual comments
 
-When the reviewer says they posted, read `discussion PR`, match the actual message to the reviewed issue and select its permalink. Use the returned `discussion_digest` and repeat `--finding` for each observation covered by this comment. One example after the common prefix is `record-comment PR --url LINK --discussion DIGEST --finding FIRST --finding SECOND --close`.
+For active reviews, [check the whole answer](../WORKFLOW.md#check-the-whole-answer) before registration. Recording the last known open finding can complete the review even without `--close`. When the reviewer says they posted, read `discussion PR`, match the actual message to the reviewed issue and select its permalink. Use the returned `discussion_digest` and repeat `--finding` for each observation covered by this comment. One example after the common prefix is `record-comment PR --url LINK --discussion DIGEST --finding FIRST --finding SECOND --close`.
 
 The command reads GitHub again and checks the account, destination and exact text, allowing line-ending differences. It never posts, requests approval, or runs a model. If delivery from an earlier tool attempt is uncertain, use `reconcile`. If several messages could match, obtain the correct link. Leave off `--close` for follow-up. Closing requires all remaining review work to be settled. A completed review can receive a later comment even without a matching finding ID. Repeating the same registration preserves the original record.
 
 ## arc9 handoff
+
+Apply the [authorization requirements](../SPEC.md#one-review-one-authorization) to every attempt.
 
 1. Run `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace arc9-settings` before requesting approval. Pass `--arc9` with an absolute trusted skill path on settings, start, renewal and handoff commands for a nonstandard installation. Do not point it at reviewed code.
 2. Present the terms and obtain the user's decision for one PR. Run `session-start` and `materials`. Check the pin, question and complete scope before sending.
@@ -113,7 +117,7 @@ The installed runner currently has no settings command. A disposable Python proc
 
 ## Input contracts
 
-- A plan has `slices`. Each requires an `id`, changed `paths`, optional `dependencies` with a path and role, and a `boundaries` object. Address `success`, `error`, `stale_state`, `alternate_key_or_variant` and `ordering` with a `decision` of `required` or `not_applicable` and a concrete `basis`.
+- A plan has `slices`. Each requires an `id`, changed `paths`, optional `dependencies` with a path and role, and a `boundaries` object. Address `success`, `error`, `stale_state`, `alternate_key_or_variant` and `ordering` with a `decision` of `required` or `not_applicable` and a concrete `basis`. A revision must keep the same slice IDs. A slice with live issued materials or results cannot be revised.
 - The grant records `pr`, `base`, `head`, `scope`, `user_event`, `max_calls`, `arc9` and `policy`. Use the exact `model`, `effort` and `tier` from `arc9-settings`. Policy has a `source`, `basis` and separate `review` and `comment` decisions. Only `allowed` and checked `silent` decisions pass their respective checks.
 - Use [the offline workflow fixture](../tests/test_workflow.py) for the plan, settlement and report shapes. Its evidence is synthetic and cannot be used to authorize a real review. For a real comment, provide the observed trigger and impact, expectation, usage and attribution evidence, checked policy and latest discussion digest, reason to comment, an isolated replay definition and the exact draft with a fenced example and both outputs.
 - `check_review_report.py` validates the proposed report against the active review without running Docker. `repro_runner.py` offers `preflight` and `verify`. Replay requires a local Docker image identified by its full ID and labeled `org.opencontainers.image.revision` with the reviewed commit. The command's last output line must be JSON with `expected` and `actual`. No image is pulled. On Windows without a native Docker CLI, the runner uses the default WSL account and distribution.

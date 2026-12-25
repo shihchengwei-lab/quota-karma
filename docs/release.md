@@ -2,6 +2,10 @@
 
 [Installation](setup.md) · [Automated tests](https://github.com/shihchengwei-lab/quota-karma/actions/workflows/tests.yml) · [Counting rules](statistics.md)
 
+## Release acceptance
+
+Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
+
 ## v0.3.0 · Several findings, one comment
 
 Each example is replayed independently. One approval covers the entire message. The [workflow tests](../tests/test_workflow.py) cover changes to one finding, manual delivery of a subset, uncertain delivery after a timeout, reordered JSON fields and reuse of older approvals. All 135 offline tests passed locally on Windows with Python 3.12.
@@ -55,6 +59,18 @@ The following checks document the v0.1.0 baseline. The v0.2.x checks above cover
 - [x] Five distinct PR reviews were accepted on December 14. Four stayed private and the reviewer posted one comment manually. No additional public posts were made for acceptance.
 
 ## Release materials
+
+Use the name **Quota Karma**, repository name `quota-karma` and tagline **Turn leftover tokens into good karma.** Use the approved [bridge-repair banner](../assets/banner.png) and [flowering Q logo](../assets/logo.png). Preserve the creator's public identity and link to [selected real reviews](https://shihchengwei-lab.github.io/portfolio/#cases). Use synthetic fixtures for tests only. Do not publish invented reviews as portfolio examples.
+
+Publish one English README. Write shared instructions, documentation, templates, code comments and tests in English. Apply the [MIT License](../LICENSE) to the project's original materials and check third-party terms separately.
+
+The release README opens with the banner and the cost of maintainer attention. Invite readers to use spare quota for verification. Make clear that leaving quota unused and completing a review without commenting are both valid choices. Include a dated historical summary. Follow with **Quick Start**, **Contribution Planning**, **What Can I Ask?**, **How It Works**, **Responsible Reviewing**, **Real-World Results**, **Requirements & Costs**, **Make It Yours**, **Powered by arc9** and **License**. Keep the approved closing line about code and comments in the [README](../README.md).
+
+Include a copyable Codex setup request, a short review-flow diagram, natural-language examples and an explicit warning about AI exaggerating impact. Link to setup and troubleshooting, selection strategies, statistics, architecture and contribution guidance. Explain the role of [arc9](https://github.com/shihchengwei-lab/arc-9) as an independent required dependency.
+
+Keep detailed operational instructions in the core workflow documents. Reflect the [contribution policy](../CONTRIBUTING.md) in the repository's agent instructions and GitHub issue and PR templates. Publish a verified private reporting route in `SECURITY.md`. Never advertise an unverified installation path, contact or platform.
+
+### Historical checks
 
 - [x] [Historical figures](statistics.md) were reconciled, including all 64 technical confirmations. The five live reviews are separate.
 - [x] The repository history was checked for private case data, personal paths and contact details. The two approved illustrations carry OpenAI generation metadata. The original materials use the [MIT license](../LICENSE). Codex, arc9, GitHub CLI and Docker are separate dependencies.

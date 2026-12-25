@@ -1,11 +1,9 @@
 # A pre-existing bug uncovered during a review
 
-Only use this path when evidence places the problem outside the reviewed change and its explicit promises. If responsibility is uncertain, keep the question open. Do not prospect for unrelated bugs on the default branch.
+Enter from [verification](WORKFLOW.md#3-verify-each-finding) only after establishing that the problem falls outside the change and its explicit promises. If responsibility is uncertain, keep the question open.
 
-1. Check the project's current issue policy, AI rules, reporting route and template. If this may be a security concern, stop and point the user to official private guidance. Never create a public report for it.
-2. Check open and closed issues, related changes and fixes. If another report covers it, save the link privately and stop.
-3. Pin the current official default-branch revision. Reproduce with a supported operation in isolation. Use a minimal example and check the expected result independently. A failure only on the PR or an older revision is insufficient.
-4. Ask whether a report would save maintainers time. If it would, prepare a separate draft with revision, environment, commands, input, expected and actual results, and verified impact. Show the exact draft and destination. PR approval is unrelated.
-5. Obtain separate explicit approval and recheck the revision, discussion and duplicates before submission. A change invalidates the affected evidence or draft. If delivery is unclear, reconcile without resending.
-
-The current core has no issue publishing command. Do not use the PR comment command as a workaround. Keep the originating PR reference and any separate follow-up in the private workspace. Never count an issue as another PR review.
+1. Apply the [fixed rules](SPEC.md#rules-no-strategy-can-override) to the project's issue policy, reporting route and template. Stop public handling of any security concern.
+2. Check open and closed issues, related changes and fixes against the [separate issue criteria](SPEC.md#decide-what-to-send). Save a duplicate link privately and stop if covered.
+3. Pin the current official default branch. Reproduce in isolation and independently check expected behavior. A PR-only or historical result is insufficient.
+4. Decide whether to report under the [separate issue criteria](SPEC.md#decide-what-to-send). If the report would not save maintainers time, stop. Apply the [draft checks](SPEC.md#decide-what-to-send), including any [authorized arc9 review](SPEC.md#choose-the-arc9-review). Show a separate draft and destination. Obtain [explicit issue approval](SPEC.md#approve-and-verify-delivery), then recheck policy, value, revision, discussion and duplicates. [Reassess changes](SPEC.md#when-evidence-changes) before submission.
+5. Use the project's reporting route. The core has no issue publishing command. Never use the PR comment command here. Confirm delivery or reconcile without resending. Record the link and follow-up privately against the originating review.
