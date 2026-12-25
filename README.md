@@ -1,4 +1,4 @@
-![Quota Karma — Turn leftover tokens into good karma. A traveler repairs a bridge as flowers bloom behind them.](assets/banner.png)
+![Quota Karma — Turn leftover tokens into good karma. A boy watches from a tree and writes in a ledger as a traveler repairs a bridge where flowers and thorns grow together.](assets/banner.png)
 
 # Quota Karma
 
