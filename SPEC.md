@@ -65,7 +65,7 @@ arc9 is required and owns its effective settings. No duplicate configuration or 
 
 ## Review responsibilities
 
-The program pins revisions, collects discussion, checks identity, isolates execution, reruns examples, compares outputs, checks required evidence, enforces approvals and persists state. The model proposes interpretations and explains what could change them. The human controls scope, cost and stopping, challenges interpretations, weighs evidence and community context and takes responsibility for each message. No severity score, fixed taxonomy, predetermined acceptance list or second model replaces judgment.
+The program pins revisions, collects discussion, checks identity, isolates execution, reruns examples, compares outputs, checks required evidence, enforces approvals and persists state. arc9 proposes findings and recommendations and explains what could change them. The Codex agent independently checks each claim and decides which recommendations to accept, defer or decline and whether a message is ready for human approval. The human controls scope, cost and stopping, challenges interpretations, weighs evidence and community context and takes responsibility for each message. No severity score, fixed taxonomy, predetermined acceptance list or second model replaces judgment.
 
 ### Choose the arc9 review
 
