@@ -70,7 +70,7 @@ A release lookup is due seven days after installation, activation or the most re
 
 ### User-requested update
 
-Version 0.3.0 reads workflow 2.2 history in place. Back up the workspace before upgrading. Once you save a new technical finding or session comment, the registry uses workflow 2.3. Older releases cannot open it. Keep the newer core for later work and never downgrade the version field by hand.
+Back up the workspace before upgrading. Version 0.4.0 reads workflow 2.2 and 2.3 history in place. Saving a new technical finding or session comment can advance 2.2 to 2.3. The first [supplement](../scripts/README.md#record-later-runtime-evidence) advances an older registry to 2.4. New workspaces start at 2.4. Earlier releases cannot open 2.4 registries. Keep the newer core and never downgrade the version field by hand.
 
 Refresh your [private commitments list](../scripts/README.md#plan-the-next-step-offline) before selecting a PR. If you have no list, screening and review startup still work with a warning. Planning requires the list.
 

@@ -365,6 +365,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("simplest viable alternative", criteria)
         self.assertIn("required behavior and safety", criteria)
         self.assertIn("rejecting the approach", criteria)
+        self.assertIn("incomplete promised fix", criteria)
+        self.assertIn("change whether to comment", criteria)
         self.assertEqual(self.ws.read_json(path)["request"], first.replace("Verify counts", "Check the cost", 1))
 
     def test_tradeoff_questions_cannot_replace_the_review_request(self):
@@ -674,6 +676,99 @@ class WorkflowTest(unittest.TestCase):
         self.replay.assert_not_called()
         self.assertEqual(DRAFT, self.call("prepare", *self.find, "--report", "report.json")["draft"])
         self.post.assert_not_called()
+
+    def partial_review(self):
+        items = self.ws.read_json("settled.json")
+        self.ws.path("settled.json").write_text(json.dumps(items[1:]), encoding="utf-8")
+        self.review()
+
+    def supplement(self, name, outcome, **changes):
+        report = {"base": BASE, "head": HEAD, "result_id": self.result, "observations": [
+            {"id": "count:success", "outcome": outcome, "evidence": "Observed two rows"}
+        ]}
+        path = "review-materials/" + name + ".json"
+        self.ws.create_json(path, {**report, **changes})
+        return self.call("supplement", "--slice", "count", "--result", self.result, "--report", path)
+
+    def test_supplement_preserves_original_result_and_waiting_comment(self):
+        self.partial_review()
+        self.ws.create_json("technical.json", self.report())
+        finding = self.call("finding", "--slice", "count", "--result", self.result,
+                            "--obligation", "count:error", "--report", "technical.json")
+        prior = load_registry(self.ws)
+        prior["workflow_version"] = "2.3"
+        self.ws.registry.write_text(json.dumps(prior), encoding="utf-8")
+        self.call("record-comment", *self.message(), "--finding", finding["id"])
+        before = load_registry(self.ws)["cases"][0]
+        original = before["review"]["sessions"][0]
+        with self.assertRaisesRegex(ValueError, "count:success"):
+            self.call("complete")
+        event = self.supplement("run", "reproduced")
+        self.assertEqual("2.4", load_registry(self.ws)["workflow_version"])
+        self.call("complete")
+        after = load_registry(self.ws)
+        case = after["cases"][0]
+        session = case["review"]["sessions"][0]
+        self.assertEqual("completed", session["status"]["kind"])
+        self.assertEqual("author_or_maintainer", case["lifecycle"]["next_action"])
+        self.assertEqual(before["lifecycle"], case["lifecycle"])
+        for field in ("comments", "findings", "calls"):
+            self.assertEqual(original[field], session[field])
+        part = session["slices"][0]
+        self.assertEqual(original["slices"][0]["results"], part["results"])
+        self.assertEqual(event, self.supplement("run", "reproduced"))
+        self.assertEqual(after, load_registry(self.ws))
+        self.assertEqual("reproduced", part["obligations"][0]["state"]["outcome"])
+        part["runtime_evidence"][0]["observations"][0]["outcome"] = "matched"
+        self.assertTrue(validate_registry(after))
+        self.post.assert_not_called()
+
+    def test_unverified_requires_later_evidence_and_does_not_authorize_finding(self):
+        self.partial_review()
+        self.supplement("partial", "unverified")
+        with self.assertRaisesRegex(ValueError, "count:success"):
+            self.call("complete")
+        with self.assertRaisesRegex(ValueError, "Obligations"):
+            self.technical("premature")
+        self.supplement("verified", "reproduced")
+        finding = self.technical()
+        self.call("dispose", "--finding", finding["id"], "--disposition", "kept_private")
+        session = load_registry(self.ws)["cases"][0]["review"]["sessions"][0]
+        self.assertEqual("completed", session["status"]["kind"])
+        self.assertEqual(2, len(session["slices"][0]["runtime_evidence"]))
+
+    def test_runtime_observation_keeps_the_original_assessment_and_finding(self):
+        self.review()
+        fid = self.technical()["id"]
+        before = load_registry(self.ws)["cases"][0]["review"]["sessions"][0]
+        self.supplement("incomplete", "unverified")
+        self.call("record-comment", *self.message(), "--finding", fid)
+        with self.assertRaisesRegex(ValueError, "count:success"):
+            self.call("complete")
+        self.supplement("observed", "reproduced")
+        after = self.call("complete")
+        self.assertEqual(before["slices"][0]["results"], after["slices"][0]["results"])
+        self.assertEqual(before["findings"], after["findings"])
+        self.assertEqual("reproduced", after["slices"][0]["obligations"][0]["state"]["outcome"])
+
+    def test_supplement_rejects_wrong_revision_and_invalid_batches_atomically(self):
+        self.partial_review()
+        before = load_registry(self.ws)
+        valid = {"id": "count:success", "outcome": "matched", "evidence": "One row"}
+        for i, change in enumerate([{"head": BASE}, {"base": HEAD}, {"result_id": "f" * 64},
+                                    {"observations": []}] + [
+            {"observations": [valid, {**valid, **edit}]} for edit in
+            ({}, {"id": "other:success"})] + [
+            {"observations": [{**valid, "evidence": " "}]},
+            {"observations": [{**valid, "outcome": "unknown"}]}]):
+            with self.assertRaises(ValueError):
+                self.supplement(f"bad-{i}", "matched", **change)
+            self.assertEqual(before, load_registry(self.ws))
+        self.supplement("ok", "matched")
+        with self.assertRaisesRegex(ValueError, "Cannot supplement"):
+            self.supplement("overwrite", "reproduced")
+        self.call("no-finding", "--slice", "count", "--result", self.result, "--basis", "One row")
+        self.assertEqual(1, statistics(load_registry(self.ws))["no_comment"])
 
     def test_one_manual_comment_can_cover_multiple_findings_without_publication_permission(self):
         self.grant["policy"] = dict(POLICY, comment="blocked")

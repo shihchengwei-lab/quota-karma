@@ -55,7 +55,12 @@ def session_material_bundle(pr, session, slice_id, request, context=""):
         "the added responsibilities, review, maintenance and recovery costs? Count new failure "
         "modes as costs. If counterexamples recur around one responsibility, consider removing "
         "it, narrowing the change or rejecting the approach before proposing another fix. "
-        "Identify missing evidence rather than assuming impact."
+        "Identify missing evidence rather than assuming impact.\n"
+        "Report technical concerns independently. Before recommending an isolated run for a PR "
+        "comment, identify the supported failure path still plausible after static checks, "
+        "why it could be a regression or an incomplete promised fix, and what the author "
+        "could act on. Name the outcomes that would change whether to comment. Missing "
+        "coverage or low cost alone cannot justify a run."
     )
     return {"request": request, "materials": {"text": text, "scope": sorted(set(scope)), "files": files}}
 

@@ -106,6 +106,26 @@ Use `plausible` or `excluded` for the failure path, `regression`, `promised` or 
 
 Start with the PR and outcomes. If every outcome leads to the same decision, the command skips this optional experiment without requiring more fields. Required verification before posting still applies.
 
+## Record later runtime evidence
+
+Use `supplement PR --slice SLICE --result RESULT --report review-materials/run.json` during an active review after ingesting the independent result. Copy the two full revisions, accepted result ID and relevant obligation IDs from `status PR`. You can attach a first runtime observation even when the original assessment already covered the check. Record only what the run established. Keep inputs and logs in the private workspace.
+
+```json
+{
+  "base": "<base commit>",
+  "head": "<head commit>",
+  "result_id": "<accepted result ID>",
+  "observations": [
+    {"id": "count:success", "outcome": "matched", "evidence": "One input produced one row in both runs. See count.log."},
+    {"id": "count:error", "outcome": "unverified", "evidence": "The run did not exercise retries."}
+  ]
+}
+```
+
+`matched` records the expected behavior. `reproduced` records an observed discrepancy. Both settle the named check. `unverified` keeps it pending and blocks completion. Supply a new file when more evidence arrives. The command records the report hash, time and observations separately from the original result. Repeating the same submission is safe. It spends no review calls and sends nothing.
+
+Review the whole answer, record or resolve findings and run `complete PR` when ready. Completion preserves any outstanding reply. The first supplement upgrades the registry to workflow 2.4. Keep a backup before upgrading because older readers reject this format.
+
 ## Findings and comments
 
 Use the [publication criteria](../SPEC.md#publication-and-follow-up) to decide what to prepare and when approval applies.

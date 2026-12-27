@@ -6,6 +6,12 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.4.0 · Deciding what to test and recording the results
+
+[Planning tests](../tests/test_planning.py) check whether the proposed experiment can change a comment decision. [Workflow tests](../tests/test_workflow.py) cover adding evidence while preserving the original review and pending replies, keeping unverified checks open, and rejecting mismatched revisions and invalid batches.
+
+Read the [upgrade guidance](setup.md#user-requested-update) before adding evidence to an existing workspace.
+
 ## v0.3.0 · Several findings, one comment
 
 Each example is replayed independently. One approval covers the entire message. The [workflow tests](../tests/test_workflow.py) cover changes to one finding, manual delivery of a subset, uncertain delivery after a timeout, reordered JSON fields and reuse of older approvals. All 135 offline tests passed locally on Windows with Python 3.12.

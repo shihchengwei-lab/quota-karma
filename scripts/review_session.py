@@ -20,7 +20,7 @@ from materials_contract import CONTRACT_VERSION, canonical_bytes as material_byt
 
 
 SCHEMA_VERSION = 3
-WORKFLOW_VERSION = "2.3"
+WORKFLOW_VERSION = "2.4"
 SESSION_SCHEMA_VERSION = 2
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PR_URL = re.compile(
@@ -219,8 +219,55 @@ def _check_attempt(session: dict, bundle_id: str, result_digest: str) -> None:
         raise ValueError("No matching completed arc9 response for this reserved attempt.")
 
 
+def _runtime_states(part: dict, states: dict) -> None:
+    """Replay observations separately from the immutable independent results."""
+    results = {r["id"] for r in part["results"]}
+    seen = set()
+    events = part.get("runtime_evidence", [])
+    if not isinstance(events, list):
+        raise ValueError("Expected a runtime evidence history")
+    reports = set()
+    for event in events:
+        body = {k: event[k] for k in ("result_id", "report", "sha256", "observations")}
+        if (event["id"] != digest(body) or event["id"] in seen
+                or event["result_id"] not in results or not datetime.fromisoformat(event["at"]).tzinfo
+                or not re.fullmatch(r"[0-9a-f]{64}", event["sha256"])
+                or not event["report"].startswith("review-materials/") or event["report"] in reports):
+            raise ValueError("Invalid runtime evidence record")
+        seen.add(event["id"])
+        reports.add(event["report"])
+        observations = event["observations"]
+        if not isinstance(observations, list) or not observations:
+            raise ValueError("Expected a nonempty list of runtime observations")
+        keys = set()
+        for item in observations:
+            if not isinstance(item, dict) or set(item) != {"id", "outcome", "evidence"}:
+                raise ValueError("Each observation needs id, outcome and evidence")
+            key, outcome, evidence = item["id"], item["outcome"], item["evidence"]
+            prior = states.get(key) if isinstance(key, str) else None
+            if (not prior or key in keys or prior["kind"] == "not_applicable"
+                    or prior.get("result_id", event["result_id"]) != event["result_id"]
+                    or prior.get("outcome") in ("matched", "reproduced")):
+                raise ValueError(f"Cannot supplement obligation {key}")
+            keys.add(key)
+            if outcome not in ("matched", "reproduced", "unverified"):
+                raise ValueError("Expected matched, reproduced or unverified")
+            if not isinstance(evidence, str) or not evidence.strip():
+                raise ValueError("Describe the observation or the missing check")
+            states[key] = {"kind": "pending" if outcome == "unverified" else "settled",
+                           "outcome": outcome, "evidence": evidence,
+                           "result_id": event["result_id"], "runtime_id": event["id"]}
+
+
+def _settled_ids(part: dict, result_id: str) -> set[str]:
+    # An incomplete follow-up blocks completion but cannot invalidate an older finding's source.
+    original = {item["id"] for item in _result(part, result_id)["settlements"]}
+    return original | {entry["id"] for entry in _obligation_view(part)
+                       if entry["state"]["kind"] == "settled" and entry["state"]["result_id"] == result_id}
+
+
 def _obligation_view(part: dict) -> list[dict]:
-    """Plan order is authoritative. Only accepted results can settle required work."""
+    """Plan order is authoritative. Later observations never rewrite a result."""
     states = {}
     for definition in _active_version(part)["plan"]["obligations"]:
         key = definition["id"]
@@ -240,6 +287,7 @@ def _obligation_view(part: dict) -> list[dict]:
             if not isinstance(evidence, str) or not evidence.strip():
                 raise ValueError("A settlement requires evidence")
             states[key] = {"kind": "settled", "result_id": result["id"], "evidence": evidence}
+    _runtime_states(part, states)
     return [{"id": key, "state": state} for key, state in states.items()]
 
 
@@ -383,7 +431,7 @@ def _validate_session(session: dict[str, Any], pr_url: str) -> list[str]:
                 issues.append("Invalid or duplicate result ID")
             if consumed.pop(result["bundle_id"], None) != rid:
                 issues.append("Result lacks its own consumed export")
-            result_sources[rid] = (slice_["id"], {entry["id"] for entry in result["settlements"]})
+            result_sources[rid] = (slice_["id"], _settled_ids(slice_, rid))
         if consumed:
             issues.append("Consumed export lacks a result")
         if slice_["obligations"] != _obligation_view(slice_):
@@ -609,8 +657,8 @@ def _validate_manual_comments(case: dict) -> None:
 
 def validate_registry(data: Any) -> list[dict[str, str]]:
     if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION \
-            or data.get("workflow_version") not in {"2.2", WORKFLOW_VERSION}:
-        return [{"field": "schema_version", "message": "Expected registry schema 3 and workflow 2.2 or 2.3"}]
+            or data.get("workflow_version") not in {"2.2", "2.3", WORKFLOW_VERSION}:
+        return [{"field": "schema_version", "message": "Expected registry schema 3 and workflow 2.2, 2.3 or 2.4"}]
     if type(data.get("generation", 0)) is not int or data.get("generation", 0) < 0:
         return [{"field": "generation", "message": "Expected a nonnegative integer"}]
     cases = data.get("cases")
@@ -640,8 +688,11 @@ def validate_registry(data: Any) -> list[dict[str, str]]:
             prior_count = len(issues)
             for session in sessions:
                 try:
-                    if "comments" in session and data["workflow_version"] != WORKFLOW_VERSION:
+                    if "comments" in session and data["workflow_version"] == "2.2":
                         raise ValueError("Session comments require workflow 2.3")
+                    if data["workflow_version"] != WORKFLOW_VERSION and any(
+                            "runtime_evidence" in part for part in session["slices"]):
+                        raise ValueError("Runtime evidence requires workflow 2.4")
                     messages = _validate_session(session, key)
                 except (KeyError, TypeError, ValueError, AttributeError) as exc:
                     messages = [f"Invalid session record: {exc}"]
@@ -765,7 +816,7 @@ class ReviewStore:
         output = self.data
         if output["workflow_version"] == "2.2" and any(
                 "comments" in s for case in output["cases"] for s in _review_sessions(case)):
-            output["workflow_version"] = WORKFLOW_VERSION
+            output["workflow_version"] = "2.3"
         issues = validate_registry(output)
         if issues:
             raise ValueError("Invalid update: " + "; ".join(f"{x['field']} {x['message']}" for x in issues))
@@ -1032,6 +1083,35 @@ class ReviewStore:
         self.save()
         return {**record, "triage": _triage_view(session, record)}
 
+    def supplement(self, pr_url: str, slice_id: str, result_id: str, report: str) -> dict:
+        session = self._current(pr_url)
+        part = _slice(session, slice_id)
+        _result(part, result_id)
+        path = self.workspace.material(report)
+        raw = path.read_bytes()
+        data = json.loads(raw.decode("utf-8-sig"))
+        if (not isinstance(data, dict) or set(data) != {"base", "head", "result_id", "observations"}
+                or data["result_id"] != result_id
+                or any(data[k] != session[k] for k in ("base", "head"))):
+            raise ValueError("Expected the pinned base, head, accepted result_id and observations")
+        body = {"result_id": data["result_id"], "report": path.relative_to(self.workspace.root).as_posix(),
+                "sha256": hashlib.sha256(raw).hexdigest(), "observations": data["observations"]}
+        event_id = digest(body)
+        events = part.get("runtime_evidence", [])
+        for prior in events:
+            if prior["id"] == event_id:
+                return deepcopy(prior)
+            if prior["report"] == body["report"]:
+                raise ValueError("Preserve the original runtime report. Use a new path for new evidence.")
+        self._active(pr_url)
+        event = {**body, "id": event_id, "at": datetime.now(timezone.utc).isoformat()}
+        updated = [*events, event]
+        _obligation_view({**part, "runtime_evidence": updated})
+        part["runtime_evidence"] = updated
+        self._data["workflow_version"] = WORKFLOW_VERSION
+        self.save()
+        return deepcopy(event)
+
     def triage_no_finding(self, pr_url: str, slice_id: str, result_id: str, *, basis: str,
                           referred: bool = False) -> dict[str, Any]:
         case, session = self._case(pr_url), self._active(pr_url)
@@ -1055,7 +1135,7 @@ class ReviewStore:
         if channel == "technical":
             report = technical_evidence(report, normalize_pr_url(pr_url), session)
         result = _result(_slice(session, slice_id), result_id)
-        settled = {item["id"] for item in result["settlements"]}
+        settled = _settled_ids(_slice(session, slice_id), result_id)
         if not obligation_ids or not set(obligation_ids).issubset(settled):
             raise ValueError("Obligations do not belong to this result")
         if "triage" in result:

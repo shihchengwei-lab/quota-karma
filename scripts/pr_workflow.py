@@ -142,6 +142,8 @@ def run(args):
         if isinstance(settlements, dict):
             settlements = settlements["settlements"]
         return store.ingest(url, args.slice, args.bundle, ws.read_json(args.result), settlements)
+    if action == "supplement":
+        return store.supplement(url, args.slice, args.result, args.report)
     if action == "finding":
         report = ws.read_json(args.report)
         return store.add_finding(url, args.slice, args.result, args.obligation, report=report, channel="technical")
@@ -216,6 +218,7 @@ def parser():
     dispatch.add_argument("--timeout-seconds", type=int, default=arc9_bridge.DEFAULT_TIMEOUT_SECONDS,
                           help="Deadline for one review in seconds (default: %(default)s).")
     step("ingest", "slice", "bundle", "result", "settlements")
+    step("supplement", "slice", "result", "report")
     step("finding", "slice", "result", "report").add_argument("--obligation", action="append", required=True)
     step("refer", "slice", "result")
     step("no-finding", "slice", "result", "basis")

@@ -33,6 +33,8 @@ Treat the answer as a hypothesis. Refresh discussion, linked issues and related 
 
 ### Check the whole answer
 
+When a later run resolves an open question, [append its observations](scripts/README.md#record-later-runtime-evidence) to the accepted result. Keep untested behavior pending. Completing a review leaves any outstanding reply in tracking.
+
 One finding can make a whole answer appear settled. Before an action could complete an active review, compare the saved answers with the registry. Record every verified finding, including those outside the message. If a claim remains unchecked or an answer is missing, defer that action, explain the gap and continue independent checks. Never resend to recover missing records.
 
 After checking the claims, [classify each result](scripts/README.md#one-pr-at-a-time). Weigh each recommendation against the task, evidence and remaining risks. Explain any disagreement with arc9 that affects the decision. Use `no-finding` only when no finding remains and no question about that result is pending. For each verified finding, save the rerunnable example and [record the observation](scripts/README.md#findings-and-comments) privately. Assess [usefulness](SPEC.md#filtering-for-usefulness) before drafting. Continue with independent questions. Use the [issue workflow](WORKFLOW-issue.md) for a pre-existing defect outside the PR’s promises.
