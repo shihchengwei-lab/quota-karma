@@ -80,6 +80,32 @@ Use `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace ACTION PR` 
 | `record-comment` | Verify and record the reviewer’s own published comment. See [manual comments](#manual-comments). |
 | `dispose`, `complete`, `user-stop`, `screen-out` | Resolve an individual finding, check completion, record a user stop or record an early rejection. A stopped review is not complete. |
 
+## Assess an isolated run
+
+Skip this assessment for tests the user explicitly requested and required pre-publication checks. For every other experiment at any review stage, including one suggested by arc9, apply [the three questions](../SPEC.md#before-proposing-or-starting-an-isolated-run) before proposing or starting it.
+
+Run `assess-run PR --assessment review-materials/check.json` for one claim at a time. The reviewer supplies the judgments and supporting evidence. The command checks their combination offline without running tests, calling a model or changing tracking.
+
+```json
+{
+  "pr": "https://github.com/example/project/pull/9",
+  "path": "plausible",
+  "trigger": "A supported cast may reuse an aggregate name after optimization.",
+  "responsibility": "regression",
+  "basis": "The new rewrite can introduce a second column with the same name.",
+  "value": "actionable",
+  "benefit": "The author can preserve unaliased queries by renaming the internal column.",
+  "outcomes": {
+    "Only the proposed version rejects the query and an alias restores it.": "comment",
+    "Both versions return the expected rows.": "silent"
+  }
+}
+```
+
+Use `plausible` or `excluded` for the failure path, `regression`, `promised` or `unrelated` for responsibility, and `actionable` or `low` for value. Any dimension may be `unknown`. A credible regression hypothesis can qualify before a baseline comparison proves it. Use `promised` for a possible incomplete fix. On `clarify`, gather the missing evidence and reassess the claim before proceeding. On `skip`, drop the experiment. On `recommend`, discuss the smallest useful check. No result grants permission or settles a claim.
+
+Start with the PR and outcomes. If every outcome leads to the same decision, the command skips this optional experiment without requiring more fields. Required verification before posting still applies.
+
 ## Findings and comments
 
 Use the [publication criteria](../SPEC.md#publication-and-follow-up) to decide what to prepare and when approval applies.

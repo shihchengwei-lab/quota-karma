@@ -31,6 +31,34 @@ class PlanningTests(unittest.TestCase):
         vars(args).update(changes)
         return args
 
+    def test_assess_run_uses_prospective_evidence_without_changing_tracking(self):
+        pr = REPO + "pull/9"
+        before = self.ws.registry.read_bytes()
+        example = dict(pr=pr, path="plausible", responsibility="regression", value="actionable",
+                       trigger="A supported cast can reuse the aggregate name",
+                       basis="The changed rule adds a column of that name",
+                       benefit="The author can preserve queries without aliases",
+                       outcomes={"Only head fails": "comment", "Both succeed": "silent"})
+        for i, (changes, expected) in enumerate([
+            ({}, "recommend"), (dict(responsibility="promised"), "recommend"),
+            (dict(path="excluded", cost="low", coverage="missing"), "skip"),
+            (dict(responsibility="unrelated"), "skip"), (dict(value="low"), "skip"),
+            (dict(responsibility="unknown"), "clarify"), (dict(path="unknown"), "clarify"),
+            (dict(value="unknown"), "clarify"), (dict(basis="  "), "clarify"),
+            (dict(outcomes={"A": "silent", "B": "silent"}), "skip"),
+            (dict(outcomes={"A": "silent", "B": "silent"}, benefit="", basis=""), "skip"),
+            (dict(outcomes={"A": "comment", "B": "comment"}), "skip"),
+            (dict(outcomes={"A": "comment"}), "clarify"),
+            (dict(outcomes={"A": "comment", "a": "silent"}), "recommend"),
+        ]):
+            with self.subTest(changes=changes):
+                path = f"review-materials/check-{i}.json"
+                self.ws.create_json(path, {**example, **changes})
+                args = self.cli.parse_args(["--workspace", str(self.ws.root), "assess-run",
+                                            pr, "--assessment", path])
+                self.assertEqual(expected, run(args)["decision"])
+        self.assertEqual(before, self.ws.registry.read_bytes())
+
     def test_inventory_is_local_and_read_only(self):
         before = self.ws.registry.read_bytes()
         with self.assertRaises(FileNotFoundError):

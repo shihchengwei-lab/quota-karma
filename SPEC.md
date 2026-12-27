@@ -85,6 +85,20 @@ An authorized second perspective requires a distinct unresolved question that co
 - PR responsibility requires introduction of the problem or an explicit promise to fix it, even if the base also fails. Passing through changed code is insufficient. Keep uncertain claims private.
 - Seek evidence that could narrow or overturn the claim, including artifacts of the test itself. Prefer the cheapest decisive check.
 
+### Before proposing or starting an isolated run
+
+Authorization and isolation rules apply to every run. Carry out tests the user explicitly requested and required pre-publication checks without the three-question assessment.
+
+For all other experiments at any review stage, use [assess-run](scripts/README.md#assess-an-isolated-run) for each claim before proposing or starting the experiment. Apply the following assessment even when arc9 suggests the test.
+
+Name two observable outcomes. Which would support a useful comment, and which would make you withhold it? If both lead to the same decision, skip the run. If a comment already looks warranted, include the possibility that a control disproves it.
+
+1. What concrete failure in supported use still looks plausible after static checks? Trace the input to the disputed operation. Missing coverage alone supplies no failure path.
+2. If confirmed, could the change have introduced the problem or left an explicit fix incomplete? A base comparison may decide this. Route unrelated defects to the issue workflow.
+3. What could the author change or verify more easily with this evidence? Include non-blocking feedback when it saves meaningful work. Exclude duplicates and speculative impact.
+
+For these discretionary experiments, only `recommend` supports proposing or starting the smallest decisive run. Resolve missing context with cheaper checks first. Low cost only helps choose between useful experiments. Skipping a run never turns an unchecked claim into a pass.
+
 ### Filtering for usefulness
 
 Would silence cost the author or users anything? Each finding must add enough to the current discussion to justify reading, verification and action. Exclude resolved points, repeated information, speculation and minor distractions. An open problem may still benefit from its first reproduction.

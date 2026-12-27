@@ -4,6 +4,45 @@ from selection import Preferences
 from workload import check_waiting, commitments, project_load, target
 
 
+def assess_run(pr, assessment):
+    """Advise on one optional experiment. Never execute or settle a review."""
+    if not isinstance(assessment, dict) or assessment.get("pr") != pr:
+        raise ValueError("Use an assessment for the selected PR.")
+    outcomes = assessment.get("outcomes")
+    if (not isinstance(outcomes, dict) or len(outcomes) < 2
+            or any(not result.strip() or action not in ("comment", "silent")
+                   for result, action in outcomes.items())):
+        return {"pr": pr, "decision": "clarify", "reasons": ["Describe distinct outcomes and decisions."]}
+    if len(set(outcomes.values())) == 1:
+        return {"pr": pr, "decision": "skip",
+                "reasons": ["The proposed experiment cannot change the comment decision."]}
+    choices = {
+        "path": ("plausible", "excluded", "unknown"),
+        "responsibility": ("regression", "promised", "unrelated", "unknown"),
+        "value": ("actionable", "low", "unknown"),
+    }
+    for name, allowed in choices.items():
+        if assessment.get(name) not in allowed:
+            raise ValueError(f"{name} must be one of {allowed}")
+    reasons = []
+    if assessment["path"] == "excluded":
+        reasons.append("Static evidence excludes the proposed failure.")
+    if assessment["responsibility"] == "unrelated":
+        reasons.append("Consider the existing issue separately from this PR.")
+    if assessment["value"] == "low":
+        reasons.append("The result would not justify the author's time.")
+    for field in ("trigger", "basis", "benefit"):
+        text = assessment.get(field)
+        if not isinstance(text, str) or not text.strip():
+            return {"pr": pr, "decision": "clarify", "reasons": [f"Explain {field}."]}
+    if reasons:
+        return {"pr": pr, "decision": "skip", "reasons": reasons}
+    gaps = [key for key in choices if assessment[key] == "unknown"]
+    if gaps:
+        return {"pr": pr, "decision": "clarify", "reasons": gaps}
+    return {"pr": pr, "decision": "recommend", "outcomes": outcomes}
+
+
 def configure(cmd):
     cmd.add_argument("--candidate", help="GitHub issue or PR to check for prior work before selection")
     cmd.add_argument("--capacity", choices=("available", "tight"))

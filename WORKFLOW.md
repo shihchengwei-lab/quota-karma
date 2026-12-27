@@ -2,6 +2,14 @@
 
 Start with the [scope and fixed rules](SPEC.md#scope). At each step read the linked requirements before acting. On resumption inspect the case first. If facts changed, apply [reassessment](SPEC.md#when-evidence-changes) and resume at the affected step. Resolve uncertain delivery before further posting.
 
+## Experiments at any stage
+
+During initial inspection, independent review and follow-up, check [which runs require assessment](SPEC.md#before-proposing-or-starting-an-isolated-run). Skip the assessment for tests the user explicitly requested and required pre-publication checks.
+
+For every other test, including one suggested by arc9, use [assess-run](scripts/README.md#assess-an-isolated-run) per claim before proposing or starting it. Explain which result could change the comment decision. On `skip`, drop the test. On `clarify`, resolve the gap and reassess. On `recommend`, choose the smallest decisive test.
+
+For every run, confirm authorization, check disk space, warn about significant downloads, CPU or time, limit retries and run the pinned example in isolation. Test the setup too.
+
 ## 1. Choose and agree
 
 1. Apply [planning](SPEC.md#contribution-planning). If the contributor uses a commitments list, refresh it and [plan offline](scripts/README.md#plan-the-next-step-offline) before discovery and again for the candidate. Resolve missing or stale context with the contributor, including external work when only the registry is available.
@@ -21,7 +29,7 @@ Inspect the issued material. Follow the [handoff](scripts/README.md#arc9-handoff
 
 ## 3. Verify each finding
 
-Treat the answer as a hypothesis. Refresh discussion, linked issues and related fixes for each claim. Set aside resolved or duplicate points before running experiments. Apply the [evidence checks](SPEC.md#independent-review-and-verification). Check disk space, warn about significant downloads, CPU or time, limit retries and run the pinned example in isolation. Test the setup too. For example, vary evenly spaced request IDs across sampling buckets and compare with a known setting.
+Treat the answer as a hypothesis. Refresh discussion, linked issues and related fixes for each claim. Set aside resolved or duplicate points before running experiments. Apply the [evidence checks](SPEC.md#independent-review-and-verification).
 
 ### Check the whole answer
 

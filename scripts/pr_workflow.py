@@ -105,6 +105,8 @@ def run(args):
     if action == "plan":
         return planning.plan(store.data["cases"], ws.read_json("commitments.json"), args, preferences(store, args))
     url = normalize_pr_url(args.pr)
+    if action == "assess-run":
+        return planning.assess_run(url, ws.read_json(args.assessment))
     if action == "screen":
         return select(PullRequest(url), store, args)
     if action == "screen-out":
@@ -195,6 +197,7 @@ def parser():
     plan = commands.add_parser("plan", help="Inspect commitments and assess one new proposal offline.")
     selection(plan)
     planning.configure(plan)
+    step("assess-run", "assessment")
     selection(step("screen"))
     stopped = step("screen-out", "reason", "reviewed-at")
     stopped.add_argument("--stage", choices=("screen", "dedup"), required=True)
