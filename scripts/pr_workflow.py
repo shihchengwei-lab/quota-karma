@@ -118,6 +118,12 @@ def run(args):
         return {"discussion_digest": identity, "snapshot": snapshot}
     if action == "session-start":
         return start(PullRequest(url), store, args)
+    if action == "session-resume":
+        pr = PullRequest(url)
+        meta = pr.metadata()
+        require_eligible(meta)
+        return store.resume(url, args.session, meta["base"]["sha"], meta["head"]["sha"],
+                            pr.changed_files(meta))
     if action == "status":
         case = store.case(url)
         if case is None:
@@ -208,6 +214,7 @@ def parser():
     selection(begin)
     arc9(begin)
     begin.add_argument("--review-number", type=int)
+    step("session-resume", "session")
     step("status")
     step("plan-revise", "plan")
     step("materials", "slice", "request", "output")

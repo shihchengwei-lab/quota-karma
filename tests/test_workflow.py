@@ -606,12 +606,50 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn(url, self.ws.path("PR-review-archive.md").read_text(encoding="utf-8"))
         self.assertNotIn(url, self.ws.path("PR-review-log.md").read_text(encoding="utf-8"))
 
+    def test_resume_retains_evidence_and_spent_budget(self):
+        self.prepare(approve=False)
+        before = ReviewStore(self.ws).active(PR)
+        args = ("session-resume", "--session", before["id"])
+        with self.assertRaisesRegex(ValueError, "user-stopped"):
+            self.call(*args)
+        stop = self.call("user-stop", "--reason", "Pause for update")["status"]
+        with self.assertRaises(ValueError):
+            ReviewStore(self.ws).active(PR)
+        self.call(*args)
+        store = ReviewStore(self.ws)
+        self.assertNotIn("stop", store.case(PR))
+        after = store.active(PR)
+        event, = after.pop("resumptions")
+        self.assertEqual(stop, event["stop"])
+        self.assertEqual(before, after)
+        self.assertEqual(1, len(after["calls"]))
+        with self.assertRaisesRegex(ValueError, "user-stopped"):
+            self.call(*args)
+        self.post.assert_not_called()
+
+    def test_resume_rejects_changed_or_ineligible_pr_without_writing(self):
+        self.start()
+        sid = self.call("user-stop", "--reason", "Pause")["id"]
+        before = load_registry(self.ws)
+        for change in ({"head": {"sha": BASE}}, {"base": {"sha": HEAD}},
+                       {"state": "closed"}, {"draft": True}, {"merged": True}):
+            with self.subTest(change=change), patch.dict(self.meta, change), self.assertRaises(ValueError):
+                self.call("session-resume", "--session", sid)
+        with self.assertRaisesRegex(ValueError, "user-stopped"):
+            self.call("session-resume", "--session", "other")
+        with patch.object(PullRequest, "changed_files", return_value=[]), self.assertRaises(ValueError):
+            self.call("session-resume", "--session", sid)
+        self.assertEqual(before, load_registry(self.ws))
+
     def test_stop_preserves_later_delivery_confirmation_without_reposting(self):
         self.prepare()
         self.post.side_effect = subprocess.TimeoutExpired("fake", 1)
         with self.assertRaisesRegex(ValueError, "reconcile"):
             self.call("publish", *self.find)
         stopped = self.call("user-stop", "--reason", "End review")["status"]
+        sid = ReviewStore(self.ws).current(PR)["id"]
+        with self.assertRaisesRegex(ValueError, "Reconcile"):
+            self.call("session-resume", "--session", sid)
         url = PR + "#issuecomment-7"
         self.snapshot["discussion"]["comment:7"] = {"author": "reviewer", "url": url, "body": DRAFT}
         self.assertEqual(url, self.call("reconcile")["posted"])

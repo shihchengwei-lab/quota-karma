@@ -1360,6 +1360,27 @@ class ReviewStore:
         self.save()
         return _materialize(deepcopy(session))
 
+    def resume(self, pr_url, expected_id, base, head, changed_files):
+        """Reopen only the stopped session explicitly selected by the reviewer."""
+        case = self._case(pr_url)
+        session = _session(case)
+        stop = session["status"]
+        if session["id"] != expected_id or stop["kind"] != "user_stopped":
+            raise ValueError("Select the current user-stopped session from status.")
+        if session_id(pr_url, base, head, changed_files) != expected_id:
+            raise ValueError("PR snapshot changed. Reassess the new revision separately.")
+        if pending_publications(case):
+            raise ValueError("Reconcile uncertain publication before resuming.")
+        if not _pending(session):
+            raise ValueError("No pending review work to resume.")
+        session.setdefault("resumptions", []).append({
+            "stop": stop, "resumed_at": datetime.now(timezone.utc).isoformat(),
+        })
+        session["status"] = {"kind": "reviewing"}
+        self.save()
+        return {"session_id": expected_id, "status": session["status"]["kind"],
+                "findings": len(session["findings"]), "calls_used": len(session.get("calls", []))}
+
     def user_stop(self, pr_url: str, *, reason: str) -> dict[str, Any]:
         session = self._active(pr_url)
         if not isinstance(reason, str) or not reason.strip():

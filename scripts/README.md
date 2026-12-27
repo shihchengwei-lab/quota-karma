@@ -80,6 +80,12 @@ Use `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace ACTION PR` 
 | `record-comment` | Verify and record the reviewer’s own published comment. See [manual comments](#manual-comments). |
 | `dispose`, `complete`, `user-stop`, `screen-out` | Resolve an individual finding, check completion, record a user stop or record an early rejection. A stopped review is not complete. |
 
+## Resume a stopped review
+
+When the user asks to resume, read `status PR` and copy `review.current_session_id`. Run `session-resume PR --session ID` only for a user-stopped review with unfinished work. Reconcile uncertain delivery first. The command checks eligibility, both revisions and the changed files. It preserves the stop decision in the session history, the evidence and the spent call budget. It neither calls arc9 nor posts a comment.
+
+If the snapshot changed, reassess the new revision separately. Refresh the discussion and related changes before acting on saved findings. Resuming grants no additional calls or publication permission.
+
 ## Assess an isolated run
 
 Skip this assessment for tests the user explicitly requested and required pre-publication checks. For every other experiment at any review stage, including one suggested by arc9, apply [the three questions](../SPEC.md#before-proposing-or-starting-an-isolated-run) before proposing or starting it.

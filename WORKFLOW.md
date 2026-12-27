@@ -2,6 +2,8 @@
 
 Start with the [scope and fixed rules](SPEC.md#scope). At each step read the linked requirements before acting. On resumption inspect the case first. If facts changed, apply [reassessment](SPEC.md#when-evidence-changes) and resume at the affected step. Resolve uncertain delivery before further posting.
 
+If the user asks to continue a stopped review, [resume the current session](scripts/README.md#resume-a-stopped-review) before continuing its unfinished work. Check each saved finding against the latest discussion.
+
 ## Experiments at any stage
 
 During initial inspection, independent review and follow-up, check [which runs require assessment](SPEC.md#before-proposing-or-starting-an-isolated-run). Skip the assessment for tests the user explicitly requested and required pre-publication checks.

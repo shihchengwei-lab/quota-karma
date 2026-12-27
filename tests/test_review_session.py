@@ -70,6 +70,13 @@ class ReviewSessionTests(unittest.TestCase):
         self.assertEqual(commitments(self.store.data["cases"], [])["owed"][0]["url"], PR)
         self.store.user_stop(PR, reason="No remaining work")
         self.assertFalse(commitments(self.store.data["cases"], [])["owed"])
+        sid = self.store.current(PR)["id"]
+        for n in (1, 2):
+            result = self.store.resume(PR, sid, BASE, HEAD, FILES)
+            self.assertEqual(0, result["calls_used"])
+            self.assertEqual(len(self.store.active(PR)["resumptions"]), n)
+            self.assertEqual([PR], [c["url"] for c in commitments(self.store.data["cases"], [])["owed"]])
+            self.store.user_stop(PR, reason="Pause again")
 
     def test_inventory_gap_and_same_identity_different_plan_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Missing changed paths"):
