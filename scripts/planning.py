@@ -1,6 +1,6 @@
 """Read-only triage. Existing requests never grant priority to a new proposal."""
 
-from selection import Preferences
+from selection import Preferences, check_workflow
 from workload import check_waiting, commitments, project_load, target
 
 
@@ -54,7 +54,7 @@ def configure(cmd):
     cmd.add_argument("--extra", help="Evidence justifying the cost above the simplest alternative")
 
 
-def plan(cases, entries, args, preferences=Preferences()):
+def plan(cases, entries, args, preferences=Preferences(), assessment=None):
     queues = commitments(cases, entries)
     result = {"commitments": queues}
     if args.candidate is None:
@@ -75,6 +75,8 @@ def plan(cases, entries, args, preferences=Preferences()):
     result.update(benefit=args.benefit, simplest=args.simplest, extra=args.extra)
     if existing or "prior_review" in result:
         reasons.append("Check the existing contact before proposing more work.")
+    else:
+        check_workflow(args.candidate, assessment, args.direct, reasons, warnings)
     if args.capacity != "available":
         reasons.append("Confirm room for concurrent replies, revisions and retests across projects.")
     if args.project != "clear":

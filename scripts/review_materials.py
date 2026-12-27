@@ -50,6 +50,9 @@ def session_material_bundle(pr, session, slice_id, request, context=""):
     )
     request += (
         "\n\nShared review criteria\n"
+        "Cover the named obligations. Within the authorized scope, independently look for "
+        "failure paths the plan may have missed, especially interactions between supported "
+        "behaviors. Challenge the assumptions behind the question. "
         "Within scope, compare any proposed solution with the simplest "
         "viable alternative that preserves required behavior and safety. What benefit justifies "
         "the added responsibilities, review, maintenance and recovery costs? Count new failure "

@@ -69,9 +69,17 @@ Keep platform-specific code at the OS boundary. Prioritize Windows and Linux end
 
 ## State and execution
 
-[Planning, screening and review startup](../scripts/README.md#plan-the-next-step-offline) derive repository workload from the registry and the contributor's external `commitments.json`. Only `plan` requires the file. Active and tracked reviews belong to the registry. Reject conflicting current entries by repository and number. Archived public comments supply historical context independently of current obligations. No derived workload is stored or migrated.
+[Candidate lists](../scripts/README.md#browse-candidates-in-batches) stay in private `review-materials/candidates/`. The list ID covers the total, block size and ordered content IDs of every block. Reads verify the index and only the blocks needed for the requested positions. Storage boundaries are independent of batch size. No candidate becomes a case through browsing.
+
+[Planning, screening and review startup](../scripts/README.md#plan-the-next-step-offline) derive repository workload from the registry and the contributor's external `commitments.json`. Only `plan` requires the file. Active and tracked reviews belong to the registry. Reject conflicting current entries by repository and number. Archived public comments supply historical context independently of current obligations.
+
+[Compact output](../scripts/README.md#compact-results) saves the full planning or screening response by content ID under private `review-materials/plan/` or `review-materials/screen/`. Discussion views use the existing full snapshots and digests. Offline reads verify the saved content and PR where applicable. Fresh checks never take workload, eligibility or permission from an output copy.
 
 **One case per primary PR.** Use one writer for the case record. Derive tracking, archive, no-comment lists and statistics from it. Keep follow-ups and related issue references attached to the original case. Keep technical confirmation, PR responsibility, author action, fix verification and merge status distinct.
+
+[Selection evidence](../scripts/README.md#selection-evidence) lives under private `review-materials/selection/`. Each immutable record binds one PR to the original screen ID, the full discussion digest, file versions and checked facts. Each fact keeps its own source digests. New observations preserve those digests until the fact is explicitly checked again. Startup uses the same file inventory it compared. Selection notes stay outside independent review materials and the case registry.
+
+[Project evidence](../scripts/README.md#project-evidence) stays separate from the registry in the private `review-materials/project-evidence/` directory. Each note binds the target and source repository identities, source branch, exact path, file content ID, executable bit, kind and scope. Each check reads fresh repository and tree metadata, sharing lookups only within that invocation. A new commit with the same file can reuse a note. The original date and pinned link remain on disk. The agent determines which sources and scopes apply.
 
 A review session ties the PR, base, head, plan, change coverage, issued materials and accepted results together. Reject stale or mismatched results. Track open questions per finding. Finishing one finding must not discard another. Complete the review only after coverage, findings and uncertain publication attempts are resolved. Preserve unfinished work after interruption. Distinguish screened out, stopped by user, historical completion unknown and completed. Discussion can remain open after the review itself finishes.
 

@@ -13,5 +13,8 @@ def require_policy(policy: dict, *, public=False) -> None:
 
 
 def require_public_policy(session: dict, report: dict) -> None:
-    require_policy((session.get("authorization") or {}).get("policy"), public=True)
+    initial = (session.get("authorization") or {}).get("policy")
+    require_policy(initial, public=True)
     require_policy(report.get("policy"), public=True)
+    if "disclosure" in initial and initial["disclosure"] != report["policy"].get("disclosure"):
+        raise ValueError("The project's disclosure requirement changed. Recheck authorization.")

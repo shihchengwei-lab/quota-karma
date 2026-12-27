@@ -37,7 +37,40 @@ def require_eligible(meta: dict) -> None:
         raise ValueError("The author's repository association is not eligible.")
 
 
-def screen(pr, store: ReviewStore, *, direct=False, preferences=Preferences(), now=None, meta=None):
+def check_workflow(url, assessment, direct, reasons, warnings):
+    """Require evidence about the contributor's whole workflow for this candidate."""
+    if not isinstance(assessment, dict) or not isinstance(assessment.get("policy"), dict):
+        reasons.append("Check AI workflow compatibility before selecting new work.")
+        return
+    candidate = target(url)
+    field = "pr" if candidate[1] == "pull" else "issue"
+    if not assessment.get(field) or target(assessment[field]) != candidate:
+        reasons.append("The AI workflow assessment must match this candidate.")
+        return
+    policy = assessment["policy"]
+    fit = policy.get("compatibility")
+    if fit == "incompatible":
+        reasons.append("Project AI rules prohibit part of this workflow. Skip this candidate.")
+        return
+    private = direct and policy.get("comment") == "blocked"
+    try:
+        require_policy(policy, public=not private)
+    except ValueError as exc:
+        reasons.append(str(exc))
+        return
+    if private:
+        warnings.append("Private review only. Public drafting is blocked.")
+    if fit == "conditional":
+        if direct:
+            warnings.append("Confirm the extra personal duties before review: " + policy["basis"])
+        else:
+            reasons.append("Conditional AI workflow. Skip automatic selection: " + policy["basis"])
+    elif fit != "compatible":
+        reasons.append("Establish AI workflow compatibility from the project rules.")
+
+
+def screen(pr, store: ReviewStore, *, direct=False, preferences=Preferences(), now=None, meta=None,
+           assessment=None):
     """A passed screen permits selection only. Review still needs policy and consent."""
     key = normalize_pr_url(pr.url)
     cases = store.data["cases"]
@@ -53,6 +86,7 @@ def screen(pr, store: ReviewStore, *, direct=False, preferences=Preferences(), n
     if "prior_review" in load:
         reasons.append("Existing case. Resume or follow up instead.")
         return {**load, "valid": False, "pr": key, "reasons": reasons, "warnings": warnings}
+    check_workflow(key, assessment, direct, reasons, warnings)
     meta = meta if meta is not None else pr.metadata()
     try:
         require_eligible(meta)

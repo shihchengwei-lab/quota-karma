@@ -196,7 +196,8 @@ class ReviewSessionTests(unittest.TestCase):
         settlements = [{"id": f"state:{name}", "evidence": name} for name in
                        ("success", "error", "stale_state", "alternate_key_or_variant", "ordering")]
         accepted = ReviewStore(self.ws).ingest(PR, "state", issued["id"], result_for(issued), settlements)
-        report, snapshot, draft = {"finding": 1}, {"head": HEAD}, "line 1\r\nline 2\n"
+        report, snapshot = {"finding": 1}, {"head": HEAD}
+        draft = "line 1\nline 2\n\n*AI-assisted review and testing.*"
         finding = ReviewStore(self.ws).add_finding(
             PR, "state", accepted["id"], ["state:error"], report=report, channel="public"
         )

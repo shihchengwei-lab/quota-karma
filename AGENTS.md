@@ -27,6 +27,8 @@ Use the user's language for conversation, preferences and private reports. Read 
 
 Use the relevant section of the [tool guide](scripts/README.md) for commands. Stop after one PR. Do not publish unattended.
 
+GitHub connectors are read-only for Quota Karma. For every outgoing review or issue use the [core commands](scripts/README.md#ai-disclosure). Show the complete rendered text before approval. Only the core may invoke GitHub CLI for delivery. Never send through a connector, browser, raw shell command or custom script, including after a permission error. Manual registration is only for messages the contributor already posted independently.
+
 ## Maintain Quota Karma
 
 Follow [CONTRIBUTING.md](CONTRIBUTING.md) and the [current contract](SPEC.md). For a release, check [acceptance and materials](docs/release.md#release-acceptance). Read only relevant [proposals](docs/proposals/README.md) when working on proposed changes. Never enforce proposals as active rules.

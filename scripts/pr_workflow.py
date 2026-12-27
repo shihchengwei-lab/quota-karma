@@ -1,4 +1,4 @@
-"""Run one review step against a named workspace. Only publish sends a comment."""
+"""Run one review step. Only publish and issue-publish send approved messages."""
 
 from __future__ import annotations
 
@@ -8,12 +8,18 @@ from pathlib import Path
 import subprocess
 
 import arc9_bridge
+import candidate_pages
+import compact_output
+import disclosure
+import issue_publication
 import planning
+import project_evidence
+import selection_handoff
 from finding_evidence import required_text
 from github_pr import PullRequest
 import publication
 from review_materials import issue_materials
-from review_session import ReviewStore, digest, normalize_pr_url
+from review_session import ReviewStore, normalize_pr_url
 from selection import Preferences, require_eligible, require_policy, screen
 from workspace import Workspace
 
@@ -73,24 +79,34 @@ def preferences(store, args):
     return Preferences(**values)
 
 
-def select(pr, store, args, meta=None):
-    return screen(pr, store, direct=args.direct, preferences=preferences(store, args), meta=meta)
+def select(pr, store, args, assessment, meta=None):
+    return screen(pr, store, direct=args.direct, preferences=preferences(store, args), meta=meta,
+                  assessment=assessment)
 
 
 def start(pr, store, args):
     ws = store.workspace
     meta = pr.metadata()
     require_eligible(meta)
+    comparison = None
+    if args.selection is not None:
+        comparison, files = selection_handoff.check(ws, pr, meta, args.selection)
+        if not comparison["valid"]:
+            return {"valid": False, "selection": comparison,
+                    "reasons": ["Recheck changed selection evidence before starting."]}
     grant = ws.read_json(args.authorization)
     validate_grant(grant, pr.url, meta)
-    selection = select(pr, store, args, meta)
+    selection = select(pr, store, args, grant, meta)
     if not selection["valid"]:
         return selection
     checked_settings(args.arc9, grant)
     plan = ws.read_json(args.plan)
-    session = store.start(pr.url, selection["base"], selection["head"], pr.changed_files(meta),
+    if comparison is None:
+        files = pr.changed_files(meta)
+    session = store.start(pr.url, selection["base"], selection["head"], files,
                           plan, review_number=args.review_number, authorization=grant)
-    return {"session_id": session["id"], "head": session["head"], "warnings": selection["warnings"],
+    return {**({"selection": comparison} if comparison is not None else {}),
+            "session_id": session["id"], "head": session["head"], "warnings": selection["warnings"],
             "waiting_prs": selection["waiting_prs"], "project_contacts": selection["project_contacts"],
             "archived_contacts": selection["archived_contacts"], "candidate_contact": selection["candidate_contact"],
             "changed_files": len(session["changed_files"]), "slices": [s["id"] for s in session["slices"]]}
@@ -98,24 +114,57 @@ def start(pr, store, args):
 
 def run(args):
     ws = Workspace.open(args.workspace)
+    if args.action == "candidates":
+        return candidate_pages.view(ws, args)
+    if args.action == "project-evidence":
+        return project_evidence.check(ws, args)
+    if args.action == "draft":
+        report = ws.read_json(args.report)
+        require_policy(report.get("policy"), public=True)
+        evidence = report["evidence"]
+        if evidence["kind"] not in ("static", "tested"):
+            raise ValueError("Record static review or completed testing.")
+        required_text(evidence, "basis")
+        return {"draft": disclosure.render(required_text(report, "body"), report["kind"],
+                                           evidence["kind"] == "tested", report["policy"]), "approved": False}
+    if args.action == "issue-prepare":
+        return issue_publication.prepare(ws, ws.read_json(args.report))
+    if args.action == "issue-publish":
+        return issue_publication.publish(ws, ws.read_json(args.report), args.prepared, args.user_event)
     if args.action == "arc9-settings":
         return arc9_bridge.settings(arc9_bridge.skill_path(args.arc9))
-    store = ReviewStore(ws)
     action = args.action
-    if action == "plan":
-        return planning.plan(store.data["cases"], ws.read_json("commitments.json"), args, preferences(store, args))
+    if action in ("plan", "screen", "discussion"):
+        if args.read is not None:
+            return compact_output.read(ws, args)
+        if args.item:
+            raise ValueError("Select --item only when reading a saved result with --read.")
+    store = ReviewStore(ws)
+    if action in ("plan", "screen"):
+        assessment = ws.read_json(args.policy) if args.policy else None
+        if action == "plan":
+            result = planning.plan(store.data["cases"], ws.read_json("commitments.json"), args,
+                                   preferences(store, args), assessment)
+        else:
+            result = select(PullRequest(args.pr), store, args, assessment)
+        return compact_output.selection(ws, args, result)
     url = normalize_pr_url(args.pr)
     if action == "assess-run":
         return planning.assess_run(url, ws.read_json(args.assessment))
-    if action == "screen":
-        return select(PullRequest(url), store, args)
     if action == "screen-out":
         return store.screen_out(url, reason=args.reason, stage=args.stage, reviewed_at=args.reviewed_at)
     if action == "discussion":
-        snapshot = PullRequest(url).snapshot()
-        identity = digest(snapshot)
-        ws.create_json(f".review-state/discussions/{identity}.json", {"pr": url, "snapshot": snapshot})
-        return {"discussion_digest": identity, "snapshot": snapshot}
+        if args.screen is not None:
+            if not args.compact:
+                raise ValueError("Use --compact with --screen to capture selection evidence.")
+            return selection_handoff.capture(ws, PullRequest(url), args.screen, args.since)
+        return compact_output.discussion(ws, args, PullRequest(url))
+    if action == "selection-note":
+        return selection_handoff.record_facts(ws, url, args)
+    if action == "selection-check":
+        pr = PullRequest(url)
+        comparison, _ = selection_handoff.check(ws, pr, pr.metadata(), args.selection)
+        return comparison
     if action == "session-start":
         return start(PullRequest(url), store, args)
     if action == "session-resume":
@@ -186,6 +235,16 @@ def parser():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--workspace", required=True, type=Path)
     commands = cli.add_subparsers(dest="action", required=True)
+    candidate_pages.configure(commands.add_parser(
+        "candidates", help="Browse a complete private candidate list in batches."))
+    project_evidence.configure(commands.add_parser(
+        "project-evidence", help="Compare current project sources and scopes with private notes."))
+    for action in ("draft", "issue-prepare", "issue-publish"):
+        command = commands.add_parser(action)
+        command.add_argument("--report", type=Path, required=True)
+        if action == "issue-publish":
+            command.add_argument("--prepared", required=True)
+            command.add_argument("--user-event", required=True)
 
     def step(name, *flags):
         cmd = commands.add_parser(name)
@@ -206,11 +265,25 @@ def parser():
     selection(plan)
     planning.configure(plan)
     step("assess-run", "assessment")
-    selection(step("screen"))
+    screen_cmd = step("screen")
+    selection(screen_cmd)
+    for cmd in (plan, screen_cmd):
+        cmd.add_argument("--policy", type=Path, help="Workspace JSON with pr or issue and assessed policy.")
     stopped = step("screen-out", "reason", "reviewed-at")
     stopped.add_argument("--stage", choices=("screen", "dedup"), required=True)
-    step("discussion")
+    discussion = step("discussion")
+    discussion.add_argument("--screen", metavar="ID", help="Capture evidence for this passing screen.")
+    discussion.add_argument("--since", metavar="DIGEST", help="With --compact, index changes since this snapshot.")
+    for command in (plan, screen_cmd, discussion):
+        compact_output.configure(command)
+    note = step("selection-note", "selection")
+    note.add_argument("--reviewed", action="store_true", help="Record that the reported changes were checked.")
+    note.add_argument("--fact", nargs="+", action="append", metavar="VALUE",
+                      help="NAME TEXT SOURCE [SOURCE ...] for one checked fact. Repeatable.")
+    note.add_argument("--drop", action="append", metavar="NAME", help="Omit a fact from the new record.")
+    step("selection-check", "selection")
     begin = step("session-start", "plan", "authorization")
+    begin.add_argument("--selection", metavar="ID", help="Private selection evidence to compare before starting.")
     selection(begin)
     arc9(begin)
     begin.add_argument("--review-number", type=int)
@@ -252,7 +325,8 @@ def main(argv=None):
         result = run(args)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         result = {"valid": False, "error": str(exc)}
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    style = {"separators": (",", ":")} if getattr(args, "compact", False) else {"indent": 2}
+    print(json.dumps(result, ensure_ascii=False, **style))
     return 0 if result.get("valid", True) else 1
 
 

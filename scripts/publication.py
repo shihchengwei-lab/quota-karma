@@ -1,25 +1,17 @@
 """One human decision per exact message. Keep uncertain delivery pending."""
 
 import hashlib
+import json
 import re
 import subprocess
+from copy import deepcopy
 
+import disclosure
 from check_review_report import replay_report
 from github_pr import PullRequest
+from review_policy import require_policy
 from review_session import digest
 from selection import require_eligible
-
-
-def send_comment(pr_url, draft):
-    result = subprocess.run(["gh", "pr", "comment", pr_url, "--body-file", "-"],
-                            input=draft.encode("utf-8"), capture_output=True, timeout=120)
-    if result.returncode:
-        raise ValueError(result.stderr.decode("utf-8", errors="replace").strip() or "GitHub did not confirm delivery")
-    url = result.stdout.decode("utf-8").strip()
-    prefix = pr_url + "#issuecomment-"
-    if not url.startswith(prefix) or not url[len(prefix):].isdigit():
-        raise ValueError("Missing GitHub comment URL")
-    return url
 
 
 def github_login():
@@ -47,13 +39,19 @@ def _snapshot(pr, session, draft):
 
 
 def prepare(store, url, ids, reports):
+    reports = deepcopy(reports)
     session = store.active(url)
-    if len(ids) != len(reports) or len(set(ids)) != len(ids):
+    if not ids or len(ids) != len(reports) or len(set(ids)) != len(ids):
         raise ValueError("Pair each distinct finding with one report")
     findings = [store.check_preparation(url, fid, report) for fid, report in zip(ids, reports)]
     if len(ids) > 1 and any(f["channel"] != "technical" for f in findings):
         raise ValueError("Only technical findings can share a draft")
+    for report in reports:
+        comment = report["comment"]
+        comment["draft"] = disclosure.render(comment["draft"], "pr", True, report["policy"])
     replays = [replay_report(report, url, session, store.workspace) for report in reports]
+    if not all(receipt.get("verified") is True for receipt in replays):
+        raise ValueError("Missing verified replay")
     draft = reports[0]["comment"]["draft"]
     pr = PullRequest(url)
     snapshot = _snapshot(pr, session, draft)
@@ -74,6 +72,7 @@ def preflight(store, url, finding):
     artifact = store.approved_artifact(url, finding)
     session = store.active(url)
     for report, receipt in store.approved_reports(url, finding):
+        disclosure.check(artifact["draft"], "pr", True, report["policy"])
         if artifact["draft"] != report["comment"]["draft"]:
             raise ValueError("The approved artifact has changed.")
         replay = replay_report(report, url, session, store.workspace)
@@ -101,8 +100,8 @@ def reconcile(store, url, *, expected_url=None):
             draft = state["artifact"]["draft"]
             same = (hashlib.sha256(draft.encode()).hexdigest() == attempt["body_digest"]
                     and body == _body(draft))
-        if same and item.get("url") and (expected_url is None or item["url"] == expected_url):
-            matches.append(item["url"])
+        if same and item.get("url") and (expected_url is None or item["url"].casefold() == expected_url.casefold()):
+            matches.append(item["url"].casefold())
     if len(matches) != 1:
         raise ValueError("Delivery remains uncertain. Reconcile later without resending.")
     publication = store.confirm_publish(pr.url, ids[0], matches[0])
@@ -138,11 +137,27 @@ def record_comment(store, url, comment_url, discussion, finding_ids, *, close):
 
 
 def publish(store, url, finding):
-    artifact = preflight(store, url, finding)
+    """The only PR write. Take the destination and bytes from the approved review."""
+    checked = preflight(store, url, finding)
     pr = PullRequest(url)
-    store.begin_publish(pr.url, finding, snapshot=artifact["snapshot"], author=github_login())
+    artifact = store.approved_artifact(pr.url, finding)
+    policy = disclosure.check_artifact(artifact)
+    require_policy(policy, public=True)
+    if digest(checked) != digest(artifact):
+        raise ValueError("Approval changed during preflight. Prepare and approve again.")
+    attempt = store.begin_publish(pr.url, finding, snapshot=artifact["snapshot"], author=github_login())
     try:
-        target = send_comment(pr.url, artifact["draft"])
+        draft = artifact["draft"]
+        if (attempt["artifact_id"] != artifact["id"]
+                or attempt["body_digest"] != hashlib.sha256(draft.encode()).hexdigest()):
+            raise ValueError("Recorded attempt does not match the approved comment")
+        result = subprocess.run(
+            ["gh", "api", "--hostname", "github.com", "--method", "POST", pr.issue + "/comments", "--input", "-"],
+            input=json.dumps({"body": draft}).encode(), capture_output=True, check=True, timeout=120)
+        target = json.loads(result.stdout)["html_url"]
+        prefix = pr.url + "#issuecomment-"
+        if not isinstance(target, str) or not target.casefold().startswith(prefix) or not target[len(prefix):].isdigit():
+            raise ValueError("Missing GitHub comment URL")
         return reconcile(store, pr.url, expected_url=target)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         raise ValueError("Check the case and reconcile delivery. Do not resend.") from exc

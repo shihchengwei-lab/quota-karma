@@ -31,6 +31,41 @@ Other file arguments resolve inside the named workspace regardless of the curren
 
 `review_cases.py refresh` rebuilds lists from the registry after an interrupted update. Handwritten views are never replaced. `update-lifecycle` records follow-up facts for a PR with a verified public comment. See `--help` for the accepted values. The statistics command emits only counts, percentages and the snapshot time.
 
+## Browse candidates in batches
+
+For discovery, have the search process write all candidate objects as one JSON array in the private workspace. Collect all pages and sources in scope, preserving original fields, order and duplicates. Pass the file directly to `candidates`. Keep search and ranking decisions independent of batch size. Skip this step for a directly named PR.
+
+```powershell
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace candidates --input review-materials/search.json --size 10
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace candidates --read $resultId --start 11 --size 10
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace candidates --read $resultId --item 14
+```
+
+The first command saves the entire list under `review-materials/candidates/` and returns a short index. Positions start at 1. Use its `result_id` and `next_start` to continue, even if the next batch size changes. The default size is 20. Use `--full` for an entire batch with all fields or repeat `--item N` to retrieve specific records across batches.
+
+Keep the ID and next unread position in the private selection note when pausing. A null `next_start` means the saved list is exhausted. Verify upstream search coverage separately. If the search expands, save the combined results with `--input` and use the returned ID. Apply the usual live screening checks before recommending a PR.
+
+## Compact results
+
+For `plan`, `screen` and `discussion`, start with `--compact`. The same checks run against complete inputs. Without this flag, fresh commands keep their original full output.
+
+| Command | What stays visible | What to read when needed |
+| --- | --- | --- |
+| `plan` | Queue counts, candidate decision, reasons, warnings, task and project workload | Check nonempty `owed`, `requested` and unresolved `recent` queues before discovery. Inspect `waiting`, `project_contacts` or `archived_contacts` to assess capacity or history. |
+| `screen PR` | Eligibility, reasons, warnings, current contacts by state, prior review and available revision details | Read `description` in full for a qualifying candidate. Resolve relevant contacts before recommending. |
+| `discussion PR` | Revisions, status, a comment index with short excerpts and a related PR index | Read `description`, individual IDs such as `inline:42`, or a related PR URL. Use `discussion` or `related` for a complete group. |
+
+Repeat the command name and PR if applicable with `--read ID` alone for the exact saved result, or add `--item KEY` for each field or record. Use `result_id` for plans and screens and `discussion_digest` for discussions. Reads are offline. They cannot establish current status.
+
+```powershell
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace plan --read $planId --item owed --item requested
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace screen $pr --read $screenId --item description
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace discussion $pr --compact --since $previousDigest
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace discussion $pr --read $newDigest --item comment:7
+```
+
+Use `--since` when the earlier discussion has already been checked. It fetches a fresh snapshot and reports changed PR fields, added or edited entries and removed IDs for both groups. Read removals from the old snapshot. Check the full text whenever an excerpt could hide a duplicate, resolution or change of meaning.
+
 ## Plan the next step offline
 
 Codex can prepare a private `commitments.json` at the workspace root from verified records. Refresh it before use. Use `[]` only after checking for outstanding work outside the review registry.
@@ -45,8 +80,8 @@ Codex can prepare a private `commitments.json` at the workspace root from verifi
 Keep one current entry per issue or PR. Use `owed` for commitments to act, `requested` for a specific invitation, `waiting` for a decision owed by others and `recent` for other recent contacts. Link the evidence and describe only the actual task. Remove obsolete entries. Active and pending reviews come from the registry automatically. Do not duplicate them. The command cannot verify freshness, invitations, impact or available time.
 
 ```powershell
-python -X utf8 -B scripts/pr_workflow.py --workspace $workspace plan
-python -X utf8 -B scripts/pr_workflow.py --workspace $workspace plan --candidate https://github.com/example/lib/issues/11 --capacity available --project clear --impact material --cost check --benefit "Help packagers verify Windows support" --simplest "Install one wheel"
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace plan --compact
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace plan --compact --candidate https://github.com/example/lib/issues/11 --policy review-materials/issue-11.json --capacity available --project clear --impact material --cost check --benefit "Help packagers verify Windows support" --simplest "Install one wheel"
 ```
 
 Apply [planning requirements](../SPEC.md#contribution-planning) to the output. A matching `follow_up` identifies only the recorded task for discussion, even when time is tight. Confirm capacity before accepting it. Check `recent` for older tracked reviews with an unknown next actor. For new work, use `tight` if concurrent revisions and retests would strain capacity, or `crowded` if decisions are piling up at the project. Either condition or an unknown assessment means `defer`. See [selection limits](../SPEC.md#defaults-and-overrides) for which contacts count.
@@ -55,9 +90,73 @@ Supply the impact (`minor` or `material`), benefit, cheapest alternative and cos
 
 Use the same `--preferences` for `plan --candidate`, `screen` and `session-start`. Each reads current commitments and counts distinct waiting PRs in that repository. Only planning requires the external list. If absent, screening and startup warn that only registry work is visible. Confirm external workload before recommending new work. Fix unreadable, malformed or conflicting lists first.
 
-Check `project_contacts` for current work and `archived_contacts` for prior public feedback. Comment registration times can be missing or later than posting. Check linked discussions before inferring recency or outstanding pressure. History alone adds no waiting PRs. If `candidate_contact` identifies an external entry for this PR, reconcile its scope and ownership before starting a new review. Never discard an outstanding obligation to pass screening.
+Use [compact results](#compact-results) to inspect current work and prior feedback. Comment registration times can be missing or later than posting. Check linked discussions before inferring recency or outstanding pressure. History alone adds no waiting PRs. If `candidate_contact` identifies an external entry for this PR, reconcile its scope and ownership before starting a new review. Never discard an outstanding obligation to pass screening.
 
 Pass `--direct` for a [directly selected PR](../SPEC.md#defaults-and-overrides). Read the returned warnings before proceeding.
+
+### Project evidence
+
+Before using project facts, apply the [reuse rules](../SPEC.md#reusing-project-evidence). Run this check separately from the offline planner. Use `--list` to recover past source paths and scope labels without reading old notes. Compare them with the current project and candidate. Include newly applicable sources. Omit obsolete ones only after resolving their status.
+
+```powershell
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace project-evidence example/lib --list
+$sources = @('--policy', 'review:project', 'CONTRIBUTING.md', '--background', 'build:windows', 'docs/build.md')
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace project-evidence example/lib @sources
+```
+
+Repeat `--policy SCOPE SOURCE` or `--background SCOPE SOURCE` per fact. Use a stable scope for the actual activity, applicable paths and conditions. Keep project-wide rules separate from local overrides. A path refers to the project's current default branch. Use `owner/repo:path` for another official source, such as `example/.github:CONTRIBUTING.md`.
+
+- Use `reused` notes with their original check dates and current source links.
+- For each `check` item, read the relevant passage at the returned revision. Repeat the command with `--record KEY "short verified fact"` per new note. Copy the item's key. The command checks again before saving. If a key appears in `rejected`, resolve its current entry. Other matching entries can still be saved.
+- Resolve each `unverified` item directly. For sources outside GitHub default branches, compare the official location, current immutable version or fresh content digest and scope with the private record. If any cannot be established, recheck that item.
+
+The command checks the supplied files. The agent identifies applicable sources, checks for missing guidance and interprets the rules. Keep candidate decisions and live observations out of the notes.
+
+### Candidate policy
+
+For new work, use [current project evidence](#project-evidence) to [classify the fit](../SPEC.md#ai-workflow-compatibility) for this candidate. Pass the same workspace file to `plan --candidate URL --policy FILE` and `screen URL --policy FILE`. Use `issue` instead of `pr` for issue planning. Copy the checked `policy` into the matching `session-start` authorization. The commands enforce that decision and check the candidate, evidence and permissions. They do not infer project rules from prose.
+
+```json
+{
+  "pr": "https://github.com/example/lib/pull/12",
+  "policy": {
+    "source": "https://github.com/example/lib/blob/main/CONTRIBUTING.md",
+    "basis": "AI review is allowed. Authors must personally rewrite comments before posting, beyond the usual approval step.",
+    "review": "allowed",
+    "comment": "allowed",
+    "compatibility": "conditional"
+  }
+}
+```
+
+This example yields `defer` and `valid: false` in automatic discovery. Only `compatible` passes by default. Use `silent` only for a checked absence of rules on that activity. A missing classification, source or basis cannot qualify. A policy check does not grant permission to send a message. Inventory and recorded follow-ups need no new candidate file.
+
+### Selection evidence
+
+For a passing candidate, use the `result_id` from `screen PR --compact` to capture the complete file list and discussion together. Use the returned `selection_id` as `$capture`. Record only facts checked against that snapshot.
+
+```powershell
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace discussion $pr --compact --screen $screenId
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace selection-note $pr --selection $capture --fact goal "Count every row once." description --fact check "Compare empty row counts." file:count.py comment:7
+```
+
+Save the new `selection_id` as `$note` in the private selection record. Each `--fact NAME TEXT SOURCE [SOURCE ...]` names all sources needed for one fact.
+
+- Use `base`, `head`, `title`, `description` or `author` for PR details. Use `scope` for paths and renames, `files` for the whole change or `file:PATH` for one file.
+- Use a discussion ID or related PR URL for one record. Claims about absence or coverage need the whole `discussion` or `related` group. Check external issues and [project evidence](#project-evidence) separately.
+
+Before planning from the note, run `selection-check`. At startup use the same note with the usual screening options, plan and authorization.
+
+```powershell
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace selection-check $pr --selection $note
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace session-start $pr --selection $note --plan $plan --authorization $grant
+```
+
+Both commands compare fresh evidence. A mismatch stops startup before opening a session. Read the report under `selection` on startup or directly from `selection-check`.
+
+1. Inspect `changes` and `recheck`. Use [the discussion index](#compact-results) to read full changes or removed entries. Check whether additions affect any `reused` facts whose original sources still match.
+2. After checking the differences, run `selection-note PR --selection CURRENT_ID --reviewed` with the report's `current_id`. Repeat `--fact` only for affected facts, even when their conclusion holds. Use `--drop NAME` for obsolete facts. If only `recheck` remains, update those facts without `--reviewed`.
+3. Save the returned `selection_id` for the next check. Reassess scope and consent under the [change rules](../SPEC.md#when-evidence-changes). A matching report alone cannot approve a review.
 
 ## One PR at a time
 
@@ -65,9 +164,9 @@ Use `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace ACTION PR` 
 
 | Action | What the agent supplies or receives |
 | --- | --- |
-| `screen` | The complete GitHub PR URL. Add `--direct` only for a user-selected PR. An optional `--preferences` JSON object can set `min_age_hours`, `max_age_hours`, `allow_reviewed` and `waiting_limit`. |
-| `discussion` | Read current discussion and related PRs. The returned digest identifies a snapshot in `.review-state/`. Check it for duplicates independently. |
-| `session-start` | Repeat the screening options, then supply `--plan` and `--authorization` files after explicit consent. |
+| `screen` | The complete GitHub PR URL. Use [compact results](#compact-results). Add `--direct` only for a user-selected PR. An optional `--preferences` JSON object can set `min_age_hours`, `max_age_hours`, `allow_reviewed` and `waiting_limit`. |
+| `discussion` | Read current discussion and related PRs using the [index or changes](#compact-results). The returned digest identifies the full snapshot in `.review-state/`. Check it for duplicates independently. |
+| `session-start` | Repeat the screening options, then supply `--plan` and `--authorization` files after explicit consent. Include [`--selection ID`](#selection-evidence) when continuing from selection. |
 | `status`, `plan-revise` | Resume from recorded facts. Revise only unissued slices. |
 | `materials` | Supply `--slice`, an independent `--request` and a fresh `--output` file in `review-materials/`. The tool appends [solution tradeoff questions](../SPEC.md#choose-the-arc9-review) to the request within its scope. No model is called. |
 | `arc9-settings` | Omit the PR argument. Read the installed runner's model, effort and tier without spending a call. |
@@ -131,6 +230,16 @@ Use `supplement PR --slice SLICE --result RESULT --report review-materials/run.j
 `matched` records the expected behavior. `reproduced` records an observed discrepancy. Both settle the named check. `unverified` keeps it pending and blocks completion. Supply a new file when more evidence arrives. The command records the report hash, time and observations separately from the original result. Repeating the same submission is safe. It spends no review calls and sends nothing.
 
 Review the whole answer, record or resolve findings and run `complete PR` when ready. Completion preserves any outstanding reply. The first supplement upgrades the registry to workflow 2.4. Keep a backup before upgrading because older readers reject this format.
+
+## AI disclosure
+
+Write just the message body. Before showing a preview, use `draft --report FILE` with a workspace JSON file containing `body`, `kind` (`pr` or `issue`), `policy` and `evidence` (`kind` = `static` or `tested`, `basis` = the supporting review or test record). The preview cannot authorize delivery. Derive the evidence from the case, never from an intended test. Static reviews get a review-only footer. A verified PR replay adds testing credit. Verified issues credit analysis and testing.
+
+For PRs, `prepare` renders the final footer in every report before approval. Show its returned draft. Run `approve` for that exact draft after consent, then `publish PR --finding ID`. The core reads the approved message, checks its evidence and discussion, records one attempt, posts through GitHub CLI and verifies the author, destination and full text. There is no transport selector or raw-body send command. Use the GitHub connector for reads only. After a 403, timeout or uncertain result, use `reconcile` without resending. A static preview does not waive existing reproduction requirements. Independent manual posts can still be registered without rewriting them.
+
+For GitHub issues use `issue-prepare --report FILE` with the checked `repository` (owner/name), `title`, `body`, `security` (`non_security`), `duplicate_check`, `policy`, `head_commit` (default branch), and the same `verification` object with isolated replay as for a PR. Show the exact destination, title and body. After separate explicit approval, recheck the project rules and duplicates. Use `issue-publish --report FILE --prepared ID --user-event REFERENCE`. It repeats the replay, checks the revision, records the attempt and reads the posted issue back. After an uncertain result inspect the account and destination before any further action. Keep the attempt under `.review-state/issues/` and never retry blindly.
+
+Only when the project requires naming a tool or model, add `"disclosure": {"source": "policy URL", "requirement": "name the tool", "tool": "OpenAI Codex"}` to `policy` before approval. The core inserts the name into its fixed line. If another format is mandatory, stop until supported. Old drafts with missing, hidden, duplicate or inconsistent footers need fresh preparation and approval. Never work around a failed check with a raw API request, direct plugin post or ad hoc script.
 
 ## Findings and comments
 

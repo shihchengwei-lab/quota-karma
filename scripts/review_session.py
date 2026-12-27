@@ -8,9 +8,10 @@ import re
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
-from workspace import Workspace, REGISTRY, as_json
 from typing import Any
 
+import disclosure
+from workspace import Workspace, REGISTRY, as_json
 from case_views import (_review_sessions, _session, public_comments, check_view_targets,
                         formal_comments, pending_publications, private_referral_only, refresh_views)
 from arc9_bridge import validate_timeout
@@ -1217,6 +1218,7 @@ class ReviewStore:
         state = _delivery(self._active(pr_url), finding_id)
         if not state or state["kind"] != "prepared" or state["artifact"]["id"] != prepared_id:
             raise ValueError("Only the currently displayed draft can be approved")
+        disclosure.check_artifact(state["artifact"])
         if not isinstance(user_event.get("reference"), str) or user_event.get("kind") != "explicit_user_instruction" or not user_event["reference"].strip():
             raise ValueError("Approval requires an explicit user instruction")
         approval = {"artifact_id": prepared_id, "user_event": deepcopy(user_event),
@@ -1243,6 +1245,7 @@ class ReviewStore:
         if pending_publications(self._case(pr_url)):
             raise ValueError("Reconcile the pending publication first")
         state = self._approved(pr_url, finding_id)
+        disclosure.check_artifact(state["artifact"])
         session = self._active(pr_url)
         if _finding(session, finding_id)["channel"] == "technical":
             for report, _ in self.approved_reports(pr_url, finding_id):

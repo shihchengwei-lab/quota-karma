@@ -30,7 +30,10 @@ class SelectionTests(unittest.TestCase):
             "state": "open", "draft": False, "created_at": (NOW - timedelta(hours=age)).isoformat(),
             "title": "Adjust formatting", "body": "", "head": {"sha": HEAD}, "base": {"sha": BASE}, **meta,
         }
-        return screen(self.pr, self.store, direct=direct, preferences=prefs, now=NOW)
+        policy = dict(review="allowed", comment="silent", compatibility="compatible",
+                      source="CONTRIBUTING.md", basis="Checked review, communication and reply rules.")
+        return screen(self.pr, self.store, direct=direct, preferences=prefs, now=NOW,
+                      assessment=dict(pr=PR, policy=policy))
 
     def test_default_does_not_require_a_bug_or_ranking(self):
         for age in (8, 168):

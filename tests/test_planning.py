@@ -12,6 +12,9 @@ from review_cases import initialize
 
 REPO = "https://github.com/example/project/"
 NEW = REPO + "issues/99"
+POLICY = dict(review="allowed", comment="allowed", compatibility="compatible",
+              source="CONTRIBUTING.md", basis="AI assistance allowed throughout.")
+ASSESSMENT = dict(issue=NEW, policy=POLICY)
 
 
 class PlanningTests(unittest.TestCase):
@@ -20,6 +23,8 @@ class PlanningTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.ws = initialize(Path(scratch.name).resolve() / "private")
         self.cli = parser()
+        self.ws.create_json("issue.json", ASSESSMENT)
+        self.ws.create_json("pr.json", dict(pr=REPO + "pull/99", policy=POLICY))
 
     def args(self, *flags):
         return self.cli.parse_args(["--workspace", str(self.ws.root), "plan", *flags])
@@ -29,7 +34,20 @@ class PlanningTests(unittest.TestCase):
                          "--impact", "material", "--cost", "check",
                          "--benefit", "Verify a release on a missing platform", "--simplest", "Install wheel")
         vars(args).update(changes)
+        if "policy" not in changes:
+            args.policy = Path("pr.json" if "/pull/" in args.candidate else "issue.json")
         return args
+
+    def test_new_work_needs_candidate_specific_compatibility(self):
+        self.ws.create_json("commitments.json", [])
+        for field, url in (("pr", REPO + "pull/99"), ("issue", NEW)):
+            for fit in ("compatible", "conditional", "incompatible", None):
+                path = f"{field}-{fit}.json"
+                self.ws.create_json(path, {field: url, "policy": dict(POLICY, compatibility=fit)})
+                result = run(self.proposal(candidate=url, policy=Path(path)))
+                self.assertEqual("consider" if fit == "compatible" else "defer", result["decision"])
+            self.assertEqual("defer", run(self.proposal(candidate=url, policy=None))["decision"])
+        self.assertEqual("defer", run(self.proposal(candidate=REPO + "pull/98"))["decision"])
 
     def test_assess_run_uses_prospective_evidence_without_changing_tracking(self):
         pr = REPO + "pull/9"
@@ -115,16 +133,16 @@ class PlanningTests(unittest.TestCase):
         follow = plan([], items + [request], self.proposal(candidate=REPO + "pull/4", capacity="tight"))
         self.assertEqual(follow["decision"], "follow_up")
         self.assertEqual(follow["task"]["task"], "Repeat benchmark")
-        self.assertEqual(plan([], items, self.proposal())["decision"], "consider")
+        self.assertEqual(plan([], items, self.proposal(), assessment=ASSESSMENT)["decision"], "consider")
 
     def test_distinct_waiting_pr_limit_combines_sources(self):
         cases = [{"pr_url": REPO + f"pull/{i}",
                   "lifecycle": {"next_action": "author_or_maintainer", "outcome": "pending"}}
                  for i in (1, 2)]
         item = {"url": REPO + "pull/3", "state": "waiting", "task": "Review patch"}
-        self.assertEqual(plan(cases, [item], self.proposal())["decision"], "defer")
+        self.assertEqual(plan(cases, [item], self.proposal(), assessment=ASSESSMENT)["decision"], "defer")
         item["state"] = "owed"
-        self.assertEqual(plan(cases, [item], self.proposal())["decision"], "consider")
+        self.assertEqual(plan(cases, [item], self.proposal(), assessment=ASSESSMENT)["decision"], "consider")
 
     def test_capacity_and_budget(self):
         for changes, expected in [
@@ -135,7 +153,7 @@ class PlanningTests(unittest.TestCase):
             ({"cost": "change", "extra": "Reproduced on supported system"}, "consider"),
         ]:
             with self.subTest(changes=changes):
-                self.assertEqual(plan([], [], self.proposal(**changes))["decision"], expected)
+                self.assertEqual(plan([], [], self.proposal(**changes), assessment=ASSESSMENT)["decision"], expected)
 
     def test_bad_inventory_cannot_look_empty(self):
         for entries in ({}, [None], [{"state": "done", "url": NEW, "task": "x"}],

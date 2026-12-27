@@ -22,10 +22,11 @@ PR = "https://github.com/example/project/pull/4"
 HEAD, BASE = "1" * 40, "2" * 40
 MODEL = {"model": "test-model", "effort": "test-effort", "tier": "test-tier"}
 POLICY = {"review": "allowed", "comment": "allowed", "basis": "External reviews welcome.",
-          "source": "CONTRIBUTING.md"}
+          "source": "CONTRIBUTING.md", "compatibility": "compatible"}
 INPUT = "review-materials/part.json"
 SNIPPET = "```py\nprint(count())\n```"
-DRAFT = f"The count is duplicated.\n{SNIPPET}\nExpected one record, got two records."
+BODY = f"The count is duplicated.\n{SNIPPET}\nExpected one record, got two records."
+DRAFT = BODY + "\n\n*AI-assisted review and testing.*"
 
 
 class WorkflowTest(unittest.TestCase):
@@ -46,7 +47,7 @@ class WorkflowTest(unittest.TestCase):
         }
         entries = [{"filename": "count.py", "status": "modified", "additions": 1,
                     "deletions": 1, "patch": "@@ -1 +1 @@\n-old\n+new"}]
-        stack.enter_context(patch("subprocess.run", side_effect=AssertionError("Unexpected process")))
+        self.post = stack.enter_context(patch("subprocess.run", side_effect=AssertionError("Unexpected process")))
         stack.enter_context(patch("subprocess.Popen", side_effect=AssertionError("Unexpected process")))
         self.settings = stack.enter_context(patch("arc9_bridge.settings", return_value=MODEL))
         stack.enter_context(patch.object(PullRequest, "metadata", return_value=self.meta))
@@ -57,7 +58,6 @@ class WorkflowTest(unittest.TestCase):
         stack.enter_context(patch("github_pr.material_bundle",
                                   return_value={"materials": {"files": {"count.py": "new"}}}))
         stack.enter_context(patch("publication.github_login", return_value="reviewer"))
-        self.post = stack.enter_context(patch("publication.send_comment"))
         self.replay = stack.enter_context(patch("check_review_report.verify", return_value={"verified": True}))
         self.grant = {"pr": PR, "base": BASE, "head": HEAD, "scope": "record counts",
                       "policy": POLICY, "user_event": "review consent", "arc9": MODEL, "max_calls": 1}
@@ -67,15 +67,45 @@ class WorkflowTest(unittest.TestCase):
             {"id": "count", "paths": ["count.py"], "boundaries": boundaries}
         ]})
         self.ws.create_json("settings-arc9.json", MODEL)
+        self.ws.create_json("policy.json", dict(pr=PR, policy=POLICY))
         self.ws.create_json("settled.json", [{"id": f"count:{c}", "evidence": "Checked " + c}
                                              for c in categories])
 
+    def assert_sent(self, draft):
+        self.post.assert_called_once()
+        self.assertEqual(self.post.call_args.args[0], [
+            "gh", "api", "--hostname", "github.com", "--method", "POST",
+            "repos/example/project/issues/4/comments", "--input", "-"])
+        self.assertEqual(json.loads(self.post.call_args.kwargs["input"]), {"body": draft})
+
     def call(self, action, *args):
+        if action == "screen" and "--policy" not in args:
+            args = (*args, "--policy", "policy.json")
         return cli.run(cli.parser().parse_args(["--workspace", str(self.ws.root), action, PR, *args]))
 
-    def start(self):
+    def test_workflow_policy_rechecked_before_settings_or_session(self):
+        before = self.ws.registry.read_bytes()
+        for i, changes in enumerate((
+            dict(compatibility="conditional", basis="Personal editing and verification required."),
+            dict(compatibility="incompatible"), dict(compatibility=None),
+            dict(comment="blocked"),
+        )):
+            path = f"grant-{i}.json"
+            self.ws.create_json(path, dict(self.grant, policy=dict(POLICY, **changes)))
+            result = self.call("screen", "--policy", path)
+            self.assertFalse(result["valid"])
+            start = self.call("session-start", "--plan", "plan.json", "--authorization", path)
+            self.assertFalse(start["valid"])
+            direct = self.call("screen", "--policy", path, "--direct")
+            self.assertEqual(i == 0 or changes.get("comment") == "blocked", direct["valid"])
+            if i == 0:
+                self.assertIn("Personal editing", " ".join(direct["warnings"]))
+        self.settings.assert_not_called()
+        self.assertEqual(before, self.ws.registry.read_bytes())
+
+    def start(self, *flags):
         self.ws.create_json("grant.json", self.grant)
-        self.call("session-start", "--plan", "plan.json", "--authorization", "grant.json")
+        self.call("session-start", "--plan", "plan.json", "--authorization", "grant.json", *flags)
 
     def test_project_load_is_rechecked_before_start(self):
         self.ws.create_json("grant.json", self.grant)
@@ -177,8 +207,8 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn("external entry", result["reasons"][0])
         self.assertIsNone(ReviewStore(self.ws).case(PR))
 
-    def export(self):
-        self.start()
+    def export(self, *flags):
+        self.start(*flags)
         self.issued = self.call("materials", "--slice", "count", "--request", "Verify counts", "--output", INPUT)
         self.bundle = ["--slice", "count", "--bundle", self.issued["bundle_id"]]
         self.ws.create_json("answer.json", {
@@ -193,8 +223,8 @@ class WorkflowTest(unittest.TestCase):
     def ingest(self):
         return self.call("ingest", *self.bundle, "--result", "answer.json", "--settlements", "settled.json")
 
-    def review(self):
-        self.export()
+    def review(self, *flags):
+        self.export(*flags)
         self.assertEqual(0, self.reserve()["remaining"])
         self.result = self.ingest()["id"]
 
@@ -209,7 +239,7 @@ class WorkflowTest(unittest.TestCase):
             "discussion_digest": discussion["discussion_digest"], "policy": POLICY,
             "verification": {"expected": "one record", "result": "two records",
                              "replay": {"image_id": "sha256:" + "a" * 64, "argv": ["verify"]}},
-            "comment": {"snippet": SNIPPET, "draft": DRAFT},
+            "comment": {"snippet": SNIPPET, "draft": BODY},
         }
 
     def finding(self, report):
@@ -234,7 +264,7 @@ class WorkflowTest(unittest.TestCase):
         two["trigger"] = "Count an empty row"
         two["verification"].update(expected=0, result=3)
         two["comment"]["snippet"] = SNIPPET.replace("count()", "empty()")
-        draft = DRAFT + "\n" + two["comment"]["snippet"] + "\nExpected 0, got 3."
+        draft = BODY + "\n" + two["comment"]["snippet"] + "\nExpected 0, got 3."
         ids, args = [], []
         for name, report in (("first.json", one), ("second.json", two)):
             report["comment"]["draft"] = draft
@@ -247,7 +277,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(ids, prepared["finding_ids"])
         self.call("approve", "--finding", ids[0], "--prepared", prepared["prepared_id"],
                   "--user-event", "Approved both examples together")
-        return ids, draft
+        self.assertEqual(draft + "\n\n*AI-assisted review and testing.*", prepared["draft"])
+        return ids, prepared["draft"]
 
     def test_two_replays_one_approval_one_delivery_after_timeout(self):
         ids, draft = self.combined()
@@ -270,7 +301,7 @@ class WorkflowTest(unittest.TestCase):
             self.call("dispose", "--finding", ids[1], "--disposition", "withdrawn")
         self.message(body=draft)
         self.call("reconcile")
-        self.post.assert_called_once_with(PR, draft)
+        self.assert_sent(draft)
         self.assertEqual("completed", self.call("status")["review"]["sessions"][0]["status"]["kind"])
         self.assertEqual(1, statistics(load_registry(self.ws))["commented"])
 
@@ -323,6 +354,7 @@ class WorkflowTest(unittest.TestCase):
     def test_old_approved_report_can_still_publish_and_reconcile(self):
         self.review()
         report = self.report()
+        report["comment"]["draft"] = DRAFT
         self.finding(report)
         data = load_registry(self.ws)
         data["workflow_version"] = "2.2"
@@ -343,7 +375,7 @@ class WorkflowTest(unittest.TestCase):
         state = self.call("status")["review"]["sessions"][0]["findings"][0]["state"]
         self.assertEqual(digest(body), state["approval"]["artifact_id"])
         self.assertEqual("published", state["kind"])
-        self.post.assert_called_once_with(PR, DRAFT)
+        self.assert_sent(DRAFT)
 
     def test_only_scoped_materials_reach_the_bundle(self):
         self.export()
@@ -362,6 +394,9 @@ class WorkflowTest(unittest.TestCase):
         first = self.ws.read_json(INPUT)["request"]
         question, criteria = first.rsplit("\n\nShared review criteria\n", 1)
         self.assertEqual(question, "Verify counts")
+        self.assertIn("Cover the named obligations", criteria)
+        self.assertIn("Within the authorized scope", criteria)
+        self.assertIn("failure paths the plan may have missed", criteria)
         self.assertIn("simplest viable alternative", criteria)
         self.assertIn("required behavior and safety", criteria)
         self.assertIn("rejecting the approach", criteria)
@@ -558,6 +593,55 @@ class WorkflowTest(unittest.TestCase):
             self.call("publish", *self.find)
         self.post.assert_not_called()
 
+    def test_cli_denial_has_no_alternative_write(self):
+        self.prepare()
+        self.post.side_effect = subprocess.CalledProcessError(1, ["gh"], stderr=b"HTTP 403")
+        with self.assertRaisesRegex(ValueError, "reconcile"):
+            self.call("publish", *self.find)
+        with self.assertRaises(ValueError):
+            self.call("publish", *self.find)
+        self.assert_sent(DRAFT)
+
+    def test_legacy_approval_missing_disclosure_is_rejected_before_post(self):
+        self.prepare()
+        data = load_registry(self.ws)
+        session = data["cases"][0]["review"]["sessions"][0]
+        comment = session["comments"][0]
+        artifact = comment["artifact"]
+        artifact["draft"] = BODY
+        del artifact["id"]
+        artifact["id"] = digest([session["id"], comment["finding_ids"], artifact])
+        comment["approval"]["artifact_id"] = artifact["id"]
+        self.ws.registry.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "disclosure"):
+            self.call("publish", *self.find)
+        self.post.assert_not_called()
+
+    def test_cannot_substitute_body_after_approval(self):
+        self.prepare()
+        saved = ReviewStore(self.ws).approved_artifact(PR, self.find[1])
+        for draft in (BODY, "Changed " + DRAFT):
+            with patch("publication.preflight", return_value=dict(saved, draft=draft)):
+                with self.assertRaisesRegex(ValueError, "Approval changed"):
+                    self.call("publish", *self.find)
+        self.post.assert_not_called()
+
+    def test_cli_delivery_matches_approved_bytes_and_readback(self):
+        self.prepare()
+        url = PR + "#issuecomment-7"
+
+        def deliver(*args, **kwargs):
+            self.snapshot["discussion"]["comment:7"] = {
+                "author": "reviewer", "url": url, "body": json.loads(kwargs["input"])["body"]}
+            return subprocess.CompletedProcess(args, 0, json.dumps({"html_url": url.replace("example", "Example")}).encode())
+
+        self.post.side_effect = deliver
+        self.assertEqual({"posted": url}, self.call("publish", *self.find))
+        self.assert_sent(DRAFT)
+        with self.assertRaises(ValueError):
+            self.call("publish", *self.find)
+        self.post.assert_called_once()
+
     def test_changed_discussion_requires_rechecking_before_prepare(self):
         self.review()
         self.finding(self.report())
@@ -597,7 +681,7 @@ class WorkflowTest(unittest.TestCase):
             self.call("reconcile")
         message["author"] = "reviewer"
         self.assertEqual(url, self.call("reconcile")["posted"])
-        self.post.assert_called_once_with(PR, DRAFT)
+        self.assert_sent(DRAFT)
         changed = load_registry(self.ws)
         changed["cases"][0]["review"]["sessions"][0]["status"]["kind"] = "user_stopped"
         self.assertTrue(validate_registry(changed))
@@ -659,7 +743,7 @@ class WorkflowTest(unittest.TestCase):
         changed["cases"][0]["stop"]["reason"] = "different decision"
         self.assertTrue(validate_registry(changed))
         self.assertEqual(url, restored["comments"][0]["publication"]["url"])
-        self.post.assert_called_once_with(PR, DRAFT)
+        self.assert_sent(DRAFT)
 
     def technical(self, name="observation", *, trigger="Count a single row", confirmed=False):
         report = self.report()
@@ -680,7 +764,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_private_finding_survives_closure_without_a_draft_or_a_comment(self):
         self.grant["policy"] = dict(POLICY, comment="blocked")
-        self.review()
+        self.review("--direct")
         finding = self.technical(confirmed=True)
         self.assertNotIn("comment", finding["evidence"])
         self.assertEqual("two records", finding["evidence"]["verification"]["result"])
@@ -810,7 +894,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_one_manual_comment_can_cover_multiple_findings_without_publication_permission(self):
         self.grant["policy"] = dict(POLICY, comment="blocked")
-        self.review()
+        self.review("--direct")
         one = self.technical()["id"]
         two = self.technical("second", trigger="Read the second row")["id"]
         args = self.message() + ["--finding", one, "--finding", two, "--close"]
@@ -1001,7 +1085,7 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual({"expected": expected, "result": observed}, saved["evidence"]["verification"])
                 self.assertIs(type(saved["evidence"]["verification"]["expected"]), int)
                 result = self.call("prepare", "--finding", finding["id"], "--report", file)
-                self.assertEqual(draft, result["draft"])
+                self.assertEqual(draft + "\n\n*AI-assisted review and testing.*", result["draft"])
         self.post.assert_not_called()
 
     def test_object_key_order_survives_reconstruction_without_relaxing_types(self):

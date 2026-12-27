@@ -57,7 +57,7 @@ The following checks document the v0.1.0 baseline. The v0.2.x checks above cover
 - [x] Manual selection checks covered an empty shortlist and a user-specified wider age range. For otherwise equal candidates the default favors a new author. The optional strategy favors documented downstream reach before considering stars. These judgments belong to the reviewer.
 - [x] [Session](../tests/test_review_session.py) and [arc9](../tests/test_arc9_bridge.py) checks covered pinned revisions, complete change coverage, omitted context, stale results, changed settings, timeouts, resumption and exhausted budgets. Only scoped materials reached the independent reviewer.
 - [x] [Docker checks](../tests/test_repro_runner.py) covered unavailable images, wrong revisions, timeouts and output limits. An isolated synthetic count returned three instead of two on both platforms. Reporting four instead caused verification to fail. The reviewer checks disk space and build cost before committing resources.
-- [x] Historical checks separated duplicates, pre-existing behavior, disputed triggers and verified discrepancies. A review-derived issue was tracked independently from its PR. [Issue assessment](../WORKFLOW-issue.md) requires current default-branch evidence, duplicate checks and separate consent. There is no issue publishing command.
+- [x] Historical checks separated duplicates, pre-existing behavior, disputed triggers and verified discrepancies. A review-derived issue was tracked independently from its PR. [Issue assessment](../WORKFLOW-issue.md) requires current default-branch evidence, duplicate checks and separate consent.
 
 ### Delivery and recovery
 

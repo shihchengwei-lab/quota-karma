@@ -10,4 +10,4 @@ Write in the language and format the project expects. Follow the [grouping and e
 >
 > [Brief baseline comparison or explanation of the promised fix, if relevant.]
 
-Follow the target's AI attribution rules. Leave out speculation, internal workflow labels, personal paths and links that only the reviewer can access. Do not use this template for a security concern. No draft authorizes its own publication.
+Write only the body. [Render the disclosure](scripts/README.md#ai-disclosure) before showing the draft. Leave out speculation, internal workflow labels, personal paths and links that only the reviewer can access. Do not use this template for a security concern. No draft authorizes its own publication.
