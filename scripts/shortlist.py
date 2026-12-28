@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+import contact_limits
 from adoption import DEFAULT, compare
 from planning import plan
 from response_sample import sample
@@ -50,7 +51,11 @@ def eligible(ws, cases, entries, mode, items, config):
                 or args.cost not in ("check", "change", "ongoing")):
             skipped.append([url, result["decision"], result["reasons"]])
         else:
-            passed.append(row)
+            reason = contact_limits.reason(ws, row.get("author"), url)
+            if reason:
+                skipped.append([url, "defer", [reason]])
+            else:
+                passed.append(row)
     return passed, skipped
 
 

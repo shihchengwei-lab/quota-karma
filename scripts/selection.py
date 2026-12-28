@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
 
+import contact_limits
 from review_policy import require_policy as require_policy
 from review_session import ReviewStore, normalize_pr_url
 from workload import check_waiting, commitments, project_load, target
@@ -92,6 +93,9 @@ def screen(pr, store: ReviewStore, *, direct=False, preferences=Preferences(), n
         require_eligible(meta)
     except ValueError as exc:
         return {**load, "valid": False, "pr": key, "reasons": reasons + [str(exc)], "warnings": warnings}
+    cooldown = contact_limits.reason(store.workspace, meta["user"]["login"], key, now)
+    if cooldown:
+        reasons.append(cooldown)
     if load["candidate_contact"]:
         reasons.append("Reconcile this PR's external entry before starting a review. Check the recorded scope.")
     if not direct:

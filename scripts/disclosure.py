@@ -50,6 +50,23 @@ def footer(kind, tested, policy):
     return FOOTERS[kind, tested][:-2] + " with " + rule["tool"] + ".*"
 
 
+def prose_lines(body):
+    """Visit Markdown outside fenced examples. Reject ambiguous open fences."""
+    fence = None
+    for part in body.splitlines():
+        if fence:
+            if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{%d,}" % len(fence) + r"[ \t]*", part):
+                fence = None
+            continue
+        marker = re.match(r" {0,3}(\x60{3,}|~{3,})", part)
+        if marker and (marker[1][0] != "\x60" or "\x60" not in part[marker.end():]):
+            fence = marker[1]
+        else:
+            yield part
+    if fence:
+        raise ValueError("Close the Markdown fence, HTML block or comment before adding the disclosure.")
+
+
 def render(body, kind, tested, policy):
     """Accept plain prose or the exact finished draft. Preserve code examples."""
     line = footer(kind, tested, policy)
@@ -59,23 +76,14 @@ def render(body, kind, tested, policy):
         body = body[:-len(suffix)].rstrip()
     if not body.strip() or "\r" in body:
         raise ValueError("Provide a nonempty Markdown body.")
-    fence = None
     html = _Containers()
-    for part in body.splitlines():
-        if fence:
-            if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{%d,}" % len(fence) + r"[ \t]*", part):
-                fence = None
-            continue
-        marker = re.match(r" {0,3}(\x60{3,}|~{3,})", part)
-        if marker:
-            fence = marker[1]
-        else:
-            if line in part or DISCLOSURE.search(part):
-                raise ValueError("Remove the existing AI disclosure from the body before preparing it.")
-            # An indented code example cannot close a surrounding HTML container.
-            if not part.expandtabs(4).startswith("    "):
-                html.feed(re.sub(r"(\x60+).*?\1", "", part) + "\n")
-    if fence or html.stack or html.rawdata.startswith("<!--"):
+    for part in prose_lines(body):
+        if line in part or DISCLOSURE.search(part):
+            raise ValueError("Remove the existing AI disclosure from the body before preparing it.")
+        # An indented code example cannot close a surrounding HTML container.
+        if not part.expandtabs(4).startswith("    "):
+            html.feed(re.sub(r"(\x60+).*?\1", "", part) + "\n")
+    if html.stack or html.rawdata.startswith("<!--"):
         raise ValueError("Close the Markdown fence, HTML block or comment before adding the disclosure.")
     return body + suffix
 

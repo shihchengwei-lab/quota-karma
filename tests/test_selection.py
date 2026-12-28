@@ -23,6 +23,7 @@ class SelectionTests(unittest.TestCase):
         self.pr.independent_review.return_value = None
         self.store = Mock(data={"cases": []})
         self.store.workspace.read_json.return_value = []
+        self.store.workspace.strategy.read_text.return_value = ""
 
     def check(self, age=24, direct=False, prefs=Preferences(), **meta):
         self.pr.metadata.return_value = {

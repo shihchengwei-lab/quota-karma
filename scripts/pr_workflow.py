@@ -10,6 +10,7 @@ import subprocess
 import arc9_bridge
 import candidate_pages
 import compact_output
+import contact_limits
 import disclosure
 import issue_publication
 import planning
@@ -145,6 +146,10 @@ def run(args):
         if action == "plan":
             result = planning.plan(store.data["cases"], ws.read_json("commitments.json"), args,
                                    preferences(store, args), assessment)
+            if result.get("decision") == "consider":
+                reason = contact_limits.reason(ws, args.author, args.candidate)
+                if reason:
+                    result.update(decision="defer", reasons=[reason])
         else:
             result = select(PullRequest(args.pr), store, args, assessment)
         return compact_output.selection(ws, args, result)
@@ -264,6 +269,7 @@ def parser():
     plan = commands.add_parser("plan", help="Inspect commitments and assess one new proposal offline.")
     selection(plan)
     planning.configure(plan)
+    plan.add_argument("--author", help="GitHub recipient for offline contact checks")
     step("assess-run", "assessment")
     screen_cmd = step("screen")
     selection(screen_cmd)

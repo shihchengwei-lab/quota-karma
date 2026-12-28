@@ -66,6 +66,26 @@ python -X utf8 -B scripts/pr_workflow.py --workspace $workspace discussion $pr -
 
 Use `--since` when the earlier discussion has already been checked. It fetches a fresh snapshot and reports changed PR fields, added or edited entries and removed IDs for both groups. Read removals from the old snapshot. Check the full text whenever an excerpt could hide a duplicate, resolution or change of meaning.
 
+## Optional contact cooldown
+
+Keep a single private contact ledger for the workspace. There is no default waiting period. Enable it with one JSON block in the selected strategy. This example uses illustrative values.
+
+```cooldown
+{"hours":48,"days":7,"limit":3,"ledger":"contacts.json"}
+```
+
+Create the ledger as a JSON array before enabling the rule. Seed it from verified interactions across repositories. A missing or invalid ledger stops selection and delivery. A record looks like this.
+
+```json
+{"login":"writer","target":"https://github.com/example/lib/pull/4","at":"2026-01-03T13:22:10Z","kind":"initial","source":"https://github.com/example/lib/pull/4#issuecomment-101"}
+```
+
+- Use GitHub login, original UTC time and a verified source. One initial approach per recipient and thread counts across repositories. Only the original contact starts a clock. Same-thread replies, verified invitations and private reviews add no count. For a reply or invitation outside the ledger, first record `reply` or `invited` with its exact thread, recipient and evidence. Never transfer an invitation to another PR. These exceptions confer no approval.
+- Keep the ledger current for outside activity and renamed accounts. On manual comment registration the core records the PR author and explicit mentions. Check imported times against the original comment if it was edited. Do not treat a PR author's activity on someone else's submission as an approach by you.
+- Use `plan --candidate URL --author LOGIN` and include `author` in shortlist items. Refresh from GitHub before screening. Screening and review startup check the PR author even for direct links. A fresh decision uses the later of the most recent contact plus the interval and the Nth most recent plus the rolling window. At the exact expiry time that contact no longer blocks a new approach.
+- Preflight and publication recheck the recipient. The PR author and explicit @mentions count. For issues addressed to a specific person without a mention include `recipient` in the approved report. General issues without a recipient add no contact. The body scan skips fenced examples and matched single-line backtick spans. Check quoted prose, HTML and indented examples manually because they can still count.
+- Immediately before sending, the core reserves new contacts under the workspace lock. A pending entry blocks further approaches until delivery is resolved. Use PR reconciliation after a timeout. If issue delivery is uncertain or a process stopped midway, inspect GitHub and the original attempt. Only after verification, replace a delivered reservation with the actual thread, time and source or remove a confirmed unsent reservation. Never retry just to resolve uncertainty.
+
 ## Compare a shortlist
 
 After addressing owed work, compare only feasible candidates of similar technical value and cost in the same activity. Skip direct requests. Keep the full search and its original order. Use a small shortlist for the extra GitHub queries. Check exclusions, current policy for the actual activity, project load, duplicates, feasibility and demand first. Never use a review-only permission as permission to submit code.

@@ -34,6 +34,8 @@ The optional offline [planner](scripts/README.md#plan-the-next-step-offline) lis
 - Consider recent contact, unanswered work and outstanding decisions across contribution types. Check prior contact on the same item. Pending issues and archived comments inform pressure but occupy no waiting PR slots.
 - A recommendation explains the project, change, behavior to verify and decision at stake. Compare impact and benefit with the cost of the simplest useful check, including setup and missing evidence. Ask for missing inputs. Apply the [complexity budget](PRINCIPLES.md) before requesting quota. Narrow or stop if the work costs more than it helps. Minor impact or insufficient evidence for extra cost limits the proposal to a check.
 
+A configured [contact cooldown](scripts/README.md#optional-contact-cooldown) applies across repositories to new approaches to the same GitHub login. Check it during selection and again before sending. Direct selection and positive cooperation cannot override it. Keep follow-ups and invitations scoped to the verified thread. Private reviews do not start a clock.
+
 ## Picking a PR
 
 ### AI workflow compatibility
@@ -163,7 +165,7 @@ The [core](scripts/README.md#ai-disclosure) adds one visible AI disclosure as th
 
 The reviewer checks meaning, usefulness, disclosure and wording. They must be able to explain the claim, evidence and limits and answer questions about them. Each exact message and destination needs explicit approval bound to all included findings, evidence, revisions and relevant discussion. A separate issue needs its own approval.
 
-Any change to the approved artifact, including text, findings, replay results or discussion snapshot, requires fresh approval. Reassess other context changes and renew consent if it no longer applies. Stop on duplicates or resolution.
+Any change to the approved artifact, including text, findings, replay results or discussion snapshot, requires fresh approval. Keep raw replay evidence. For PRs and issues, ignore only the elapsed seconds in a recognized JUnit 4 summary when comparing runs. All other output and typed results must still match. Reassess other context changes and renew consent if it no longer applies. Stop on duplicates or resolution.
 
 Record the attempt before sending. Verify account, text and permanent link. Uncertain delivery survives interruption and stopping. Reconcile before further posting. A timeout never justifies resending. For a reviewer-posted message, verify delivery and record it once with the findings covered. Respect the reviewer's follow-up decision without inferring author action.
 

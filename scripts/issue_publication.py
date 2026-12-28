@@ -4,17 +4,18 @@ import json
 import re
 import subprocess
 
+import contact_limits
 import disclosure
 from finding_evidence import CAUTION, required_text
 from github_pr import api
 from publication import github_login
-from repro_runner import verify
+from repro_runner import for_comparison, verify
 from review_policy import require_policy
 from review_session import digest
 from workspace import as_json, write_file
 
 
-def prepare(ws, report):
+def _artifact(ws, report):
     repo = required_text(report, "repository")
     if not re.fullmatch(r"[\w-]+/[\w.-]+", repo, re.ASCII) or repo.split("/")[1] in (".", ".."):
         raise ValueError("Expected owner/repository.")
@@ -28,7 +29,12 @@ def prepare(ws, report):
     replay = verify(report, scratch=ws.path(".review-state"))
     if replay.get("verified") is not True:
         raise ValueError("A separate issue needs a verified reproduction.")
-    artifact = {"report": report, "draft": draft, "replay": replay}
+    return {"report": report, "draft": draft, "replay": replay}
+
+
+def prepare(ws, report):
+    artifact = _artifact(ws, report)
+    repo, title, draft = report["repository"], report["title"], artifact["draft"]
     key = digest(artifact)
     ws.create_json(f".review-state/issues/{key}.json", artifact)
     return {"destination": f"https://github.com/{repo}/issues", "prepared_id": key,
@@ -43,7 +49,9 @@ def publish(ws, report, prepared, user_event):
         raise ValueError("Issue changed. Prepare and approve again.")
     body = artifact["draft"]
     disclosure.check(body, "issue", True, report["policy"])
-    if prepare(ws, report)["prepared_id"] != prepared:
+    fresh = _artifact(ws, report)
+    comparison = for_comparison(artifact["replay"], fresh["replay"])
+    if digest({**fresh, "replay": comparison}) != prepared:
         raise ValueError("Replay changed. Prepare and approve again.")
     repo, title = report["repository"], report["title"]
     root = "repos/" + repo
@@ -53,7 +61,15 @@ def publish(ws, report, prepared, user_event):
     # Exclusive creation also prevents blind retries after a timeout.
     key = digest([repo.casefold(), title, body])
     attempt = f".review-state/issues/{key}.attempt.json"
-    write_file(ws.path(attempt), as_json({"prepared": prepared, "author": login, "approval": user_event}))
+    target = f"https://github.com/{repo}/issues/new/{key}"
+    if contact_limits.policy(ws):
+        people = contact_limits.recipients(body, report.get("recipient"), title=title)
+        contact_limits.check(ws, target, people, reserve=True)
+    try:
+        write_file(ws.path(attempt), as_json({"prepared": prepared, "author": login, "approval": user_event}))
+    except Exception:
+        contact_limits.finish(ws, target)
+        raise
     try:
         disclosure.check(body, "issue", True, report["policy"])
         response = subprocess.run(
@@ -67,6 +83,7 @@ def publish(ws, report, prepared, user_event):
                 or posted["body"].replace("\r\n", "\n") != body):
             raise ValueError("Issue readback mismatch")
         ws.create_json(f".review-state/issues/{key}.receipt.json", {"posted": url, "prepared": prepared})
+        contact_limits.finish(ws, target, url, at=posted.get("created_at"))
         return {"posted": url}
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise ValueError("Check the issue on GitHub before proceeding. Do not resend.") from exc

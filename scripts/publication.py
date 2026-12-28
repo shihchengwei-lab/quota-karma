@@ -6,9 +6,11 @@ import re
 import subprocess
 from copy import deepcopy
 
+import contact_limits
 import disclosure
 from check_review_report import replay_report
 from github_pr import PullRequest
+from repro_runner import for_comparison
 from review_policy import require_policy
 from review_session import digest
 from selection import require_eligible
@@ -77,11 +79,14 @@ def preflight(store, url, finding):
             raise ValueError("The approved artifact has changed.")
         replay = replay_report(report, url, session, store.workspace)
         expected = digest(receipt) if "report" in artifact else receipt["digest"]
-        if digest(replay) != expected:
+        if digest(for_comparison(receipt, replay)) != expected:
             raise ValueError("Replay changed. Prepare and approve again.")
     snapshot = _snapshot(PullRequest(url), session, artifact["draft"])
     if digest(snapshot) != digest(artifact["snapshot"]):
         raise ValueError("The PR discussion or context has changed. Prepare and approve again.")
+    if contact_limits.policy(store.workspace):
+        people = contact_limits.recipients(artifact["draft"], PullRequest(url).metadata()["user"]["login"])
+        contact_limits.check(store.workspace, url, people)
     return artifact
 
 
@@ -105,6 +110,7 @@ def reconcile(store, url, *, expected_url=None):
     if len(matches) != 1:
         raise ValueError("Delivery remains uncertain. Reconcile later without resending.")
     publication = store.confirm_publish(pr.url, ids[0], matches[0])
+    contact_limits.finish(store.workspace, pr.url, publication["url"])
     return {"posted": publication["url"]}
 
 
@@ -130,6 +136,10 @@ def record_comment(store, url, comment_url, discussion, finding_ids, *, close):
             or (fresh.get("url") or "").casefold() != comment_url.casefold()
             or _body(fresh.get("body") or "") != body):
         raise ValueError("Comment missing, edited or written by another account. Refresh the discussion.")
+    if contact_limits.policy(store.workspace):
+        recipient = PullRequest(url).metadata()["user"]["login"]
+        contact_limits.finish(store.workspace, url, comment_url, at=fresh.get("updated"),
+                              people=contact_limits.recipients(body, recipient))
     return store.record_manual_comment(
         url, comment_url.casefold(), author=author, body_digest=digest(body),
         discussion_digest=discussion, finding_ids=finding_ids, close=close,
@@ -145,7 +155,15 @@ def publish(store, url, finding):
     require_policy(policy, public=True)
     if digest(checked) != digest(artifact):
         raise ValueError("Approval changed during preflight. Prepare and approve again.")
-    attempt = store.begin_publish(pr.url, finding, snapshot=artifact["snapshot"], author=github_login())
+    author = github_login()
+    if contact_limits.policy(store.workspace):
+        people = contact_limits.recipients(artifact["draft"], pr.metadata()["user"]["login"])
+        contact_limits.check(store.workspace, pr.url, people, reserve=True)
+    try:
+        attempt = store.begin_publish(pr.url, finding, snapshot=artifact["snapshot"], author=author)
+    except Exception:
+        contact_limits.finish(store.workspace, pr.url)
+        raise
     try:
         draft = artifact["draft"]
         if (attempt["artifact_id"] != artifact["id"]

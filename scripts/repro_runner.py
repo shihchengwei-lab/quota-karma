@@ -62,6 +62,29 @@ def preflight(report: dict, *, require_image: bool = False) -> dict:
     }
 
 
+# JUnit 4 TextListener prints a duration immediately before its result summary.
+_JUNIT_TIME = re.compile(
+    r"^Time: ([0-9]+(?:\.[0-9]+)?)\r?\n"
+    r"(?=There (?:was 1 failure|were [0-9]+ failures):\r?$|\r?\nOK \([0-9]+ tests?\)\r?$)", re.M)
+
+
+def for_comparison(previous, current):
+    """Compare against a pinned receipt without changing either run's evidence."""
+    before, after = previous.get("stdout", ""), current.get("stdout", "")
+    if before == after or not re.match(r"JUnit version 4\.[0-9.]+\r?\n", after):
+        return current
+    times = list(_JUNIT_TIME.finditer(after))
+    original = list(_JUNIT_TIME.finditer(before))
+    if len(times) != 1 or len(original) != 1:
+        return current
+    start, end = times[0].span(1)
+    if after[:start] + original[0][1] + after[end:] != before:
+        return current
+    if hashlib.sha256(after.encode()).hexdigest() != current.get("stdout_sha256"):
+        return current
+    return {**current, "stdout": before, "stdout_sha256": hashlib.sha256(before.encode()).hexdigest()}
+
+
 def verify(report: dict, *, engine: list[str] | None = None, scratch: Path | None = None) -> dict:
     """Run one assertion and return the observed result for finding approval."""
     contract = preflight(report, require_image=True)

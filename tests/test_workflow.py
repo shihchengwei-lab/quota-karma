@@ -660,12 +660,72 @@ class WorkflowTest(unittest.TestCase):
             self.call("publish", *self.find)
         self.post.assert_not_called()
 
+    def test_preflight_allows_only_junit_elapsed_time_to_change(self):
+        from hashlib import sha256
+
+        def run(output):
+            return dict(verified=True, stdout=output, stdout_sha256=sha256(output.encode()).hexdigest())
+
+        before = "JUnit version 4.13.2\nTime: 7\n.E\nTime: 0.09\nThere was 1 failure:\nrow=1\n"
+        after = before.replace("0.09", "1.125")
+        self.replay.return_value = run(before)
+        self.prepare()
+        self.replay.return_value = run(after)
+        self.assertTrue(self.call("preflight", *self.find)["ready"])
+        for change in (run(after.replace("row=1", "row=2")), run(after.replace("7", "8")),
+                       dict(run(after), actual=False), dict(run(after), stderr="warning"),
+                       dict(run(after), stdout_sha256="invalid"), run(after.replace("1 failure", "2 failures"))):
+            self.replay.return_value = change
+            with self.assertRaisesRegex(ValueError, "Replay changed"):
+                self.call("preflight", *self.find)
+        self.post.assert_not_called()
+
     def test_changed_replay_needs_a_fresh_approval(self):
         self.prepare()
         self.replay.return_value = {"verified": True, "actual": "another result"}
         with self.assertRaisesRegex(ValueError, "Replay changed"):
             self.call("publish", *self.find)
         self.post.assert_not_called()
+
+    def test_author_cooldown_after_approval(self):
+        self.ws.strategy.write_text('```cooldown\n{"hours":72,"limit":2,"days":10,'
+                                    '"ledger":"events.json"}\n```\n', encoding="utf8")
+        self.ws.create_json("events.json", [])
+        self.assertTrue(self.call("screen")["valid"])
+        self.prepare()
+        self.call("preflight", *self.find)
+        other = "https://github.com/example/other/pull/345"
+        import contact_limits
+        contact_limits.finish(self.ws, other, other+"#comment", people=["author"])
+        for action in ("preflight", "publish"):
+            with self.assertRaisesRegex(ValueError, "cooldown"):
+                self.call(action, *self.find)
+        self.post.assert_not_called()
+
+    def test_direct_selection_still_respects_cooldown(self):
+        self.ws.strategy.write_text('```cooldown\n{"hours":72,"limit":2,"days":10,'
+                                    '"ledger":"events.json"}\n```\n', encoding="utf8")
+        other = "https://github.com/example/other/pull/345"
+        self.ws.create_json("events.json", [dict(login="AUTHOR", target=other, source=other,
+                            at=datetime.now(timezone.utc).isoformat(), kind="initial")])
+        for args in ((), ("--direct",)):
+            result = self.call("screen", *args)
+            self.assertFalse(result["valid"])
+            self.assertIn("cooldown", str(result["reasons"]))
+
+    def test_cooldown_timeout_reconciliation(self):
+        self.ws.strategy.write_text('```cooldown\n{"hours":72,"limit":2,"days":10,'
+                                    '"ledger":"events.json"}\n```\n', encoding="utf8")
+        self.ws.create_json("events.json", [])
+        self.prepare()
+        self.post.side_effect = subprocess.TimeoutExpired("fake", 1)
+        with self.assertRaisesRegex(ValueError, "reconcile"):
+            self.call("publish", *self.find)
+        self.assertEqual(self.ws.read_json("events.json")[0]["kind"], "pending")
+        self.message(body=DRAFT)
+        self.call("reconcile")
+        self.assertEqual([e["kind"] for e in self.ws.read_json("events.json")], ["initial"])
+        self.assert_sent(DRAFT)
 
     def test_timeout_reconciles_without_reposting_and_closes_independently(self):
         self.prepare()
