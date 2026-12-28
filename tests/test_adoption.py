@@ -82,6 +82,100 @@ class AdoptionTests(unittest.TestCase):
         order = compare(data, "submit", [], NOW, custom, "me", lambda *_: dict(nodes=[]))
         self.assertEqual([r["kind"] for r in order], ["performance","correctness","tests","example"])
 
+    def paired(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        ws = initialize(Path(temp.name).resolve()/"private")
+        pools = {}
+        for mode, path, field in [("submit", "issues", "issue"), ("review", "pull", "pr")]:
+            url = ROOT+path+"/12"
+            policy = dict(review="allowed", comment="silent", compatibility="compatible",
+                          source="Guide", basis="verified", submit="allowed")
+            ws.create_json(mode, {field: url, "policy": policy})
+            item = dict(candidate=url, policy=mode, excluded=False, author="writer",
+                        capacity="available", project="clear", impact="material", benefit="avoid missing rows",
+                        simplest="compare two rows", cost="check", follow_up="bounded",
+                        value="material", uptake="uncertain", basis="reproducer, no maintainer request")
+            pools[mode] = dict(search="searched example/lib "+path, items=[item])
+        return ws, dict(viewer="me", pools=pools)
+
+    @patch("shortlist.sample", return_value=({"nodes":[]}, 1))
+    def test_dual_selection_preserves_both_orders_and_compares_only_winners(self, sample):
+        ws, batch = self.paired()
+        submit, review = (batch["pools"][key]["items"] for key in ("submit", "review"))
+        submit[0].update(value="high", cost="change", extra="durable fix")
+        result = run(ws, batch, False)
+        self.assertEqual(result["recommendation"], submit[0]["candidate"])
+        self.assertEqual(result["alternative"], review[0]["candidate"])
+        self.assertEqual(result["queries"], 2)
+        self.assertEqual([c.args[2] for c in sample.call_args_list], ["", "writer"])
+        self.assertTrue(result["warnings"])
+        for mode, pool in batch["pools"].items():
+            single = run(ws, dict(mode=mode, viewer="me", items=pool["items"]), False)
+            self.assertEqual(result["pools"][mode]["order"], single["order"])
+        review[0].update(value="high", uptake="supported")
+        self.assertIn("uptake", run(ws, batch, False)["reason"])
+        review[0]["uptake"] = "uncertain"
+        self.assertEqual(run(ws, batch, False)["recommendation"], review[0]["candidate"])
+        submit[0].update(cost="check", follow_up="light")
+        self.assertIn("follow_up", run(ws, batch, False)["reason"])
+        submit[0]["follow_up"] = "bounded"
+        self.assertIsNone(run(ws, batch, False)["recommendation"])
+        batch["tie"] = dict(candidate=review[0]["candidate"], basis="maintainer decision tomorrow")
+        self.assertEqual(run(ws, batch, False)["recommendation"], review[0]["candidate"])
+        batch["tie"]["candidate"] = ROOT+"issues/77"
+        with self.assertRaisesRegex(ValueError, "finalist"):
+            run(ws, batch, False)
+
+    @patch("shortlist.sample", return_value=({"nodes":[]}, 0))
+    def test_missing_scope_empty_search_and_blocked_candidates(self, sample):
+        ws, batch = self.paired()
+        pool = batch["pools"].pop("submit")
+        with self.assertRaisesRegex(ValueError, "both"):
+            run(ws, batch, False)
+        batch["pools"]["submit"] = dict(search="searched issues", items=[])
+        with self.assertRaisesRegex(ValueError, "empty_reason"):
+            run(ws, batch, False)
+        sample.assert_not_called()
+        batch["pools"]["submit"]["empty_reason"] = "already assigned"
+        self.assertEqual(len(run(ws, batch, False)["finalists"]), 1)
+        batch["pools"]["submit"] = pool
+        only_review = ws.read_json("submit")
+        del only_review["policy"]["submit"]
+        ws.create_json("limited", only_review)
+        pool["items"][0]["policy"] = "limited"
+        batch["pools"]["review"]["items"][0]["project"] = "crowded"
+        result = run(ws, batch, False)
+        self.assertEqual(result["queries"], 0)
+        self.assertIsNone(result["recommendation"])
+        self.assertTrue(all(g["skipped"] for g in result["pools"].values()))
+        sample.assert_called_once()
+
+    @patch("shortlist.sample", return_value=({"nodes":[]}, 0))
+    def test_paired_checks_before_sampling_and_private_priority(self, sample):
+        ws, batch = self.paired()
+        ws.strategy.write_text('\x60\x60\x60adoption\n{"priority":["value","uptake","follow_up","cost"]}'
+                               '\n\x60\x60\x60\n\x60\x60\x60cooldown\n'
+                               '{"ledger":"contacts.json","hours":72,"days":10,"limit":2}\n\x60\x60\x60\n', "utf8")
+        ws.create_json("contacts.json", [dict(login="blocked", target=ROOT+"issues/2",
+                       source=ROOT+"issues/2", kind="pending", at="2020-01-01T00:00:00Z")])
+        submit = batch["pools"]["submit"]["items"]
+        submit[0].update(follow_up="light", cost="change", extra="durable fix")
+        review = batch["pools"]["review"]["items"]
+        for i, author in enumerate(["blocked", "other"], 1):
+            url = ROOT+"pull/"+str(i)
+            record = ws.read_json("review")
+            record["pr"] = url
+            if author == "other":
+                record["policy"]["compatibility"] = "conditional"
+            ws.create_json(author, record)
+            review.insert(0, dict(review[-1], candidate=url, policy=author, author=author, value="high"))
+        result = run(ws, batch, False)
+        self.assertEqual(len(result["pools"]["review"]["skipped"]), 2)
+        self.assertEqual(result["alternative"], review[-1]["candidate"])
+        self.assertEqual(result["recommendation"], submit[0]["candidate"])
+        self.assertEqual(sample.call_count, 2)
+
     def test_plan_before_sampling(self):
         with TemporaryDirectory() as folder, patch("shortlist.sample", return_value=({"nodes":[]},0)) as read:
             ws = initialize(Path(folder).resolve()/"private")

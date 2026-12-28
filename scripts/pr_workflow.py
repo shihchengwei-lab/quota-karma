@@ -1,4 +1,4 @@
-"""Run one review step. Only publish and issue-publish send approved messages."""
+"""Run one review step. Only publication commands send approved messages."""
 
 from __future__ import annotations
 
@@ -128,6 +128,10 @@ def run(args):
         required_text(evidence, "basis")
         return {"draft": disclosure.render(required_text(report, "body"), report["kind"],
                                            evidence["kind"] == "tested", report["policy"]), "approved": False}
+    if args.action == "issue-comment-prepare":
+        return issue_publication.prepare_comment(ws, ws.read_json(args.report))
+    if args.action == "issue-comment-publish":
+        return issue_publication.publish_comment(ws, ws.read_json(args.report), args.prepared, args.user_event)
     if args.action == "issue-prepare":
         return issue_publication.prepare(ws, ws.read_json(args.report))
     if args.action == "issue-publish":
@@ -244,10 +248,10 @@ def parser():
         "candidates", help="Browse a complete private candidate list in batches."))
     project_evidence.configure(commands.add_parser(
         "project-evidence", help="Compare current project sources and scopes with private notes."))
-    for action in ("draft", "issue-prepare", "issue-publish"):
+    for action in ("draft", "issue-prepare", "issue-publish", "issue-comment-prepare", "issue-comment-publish"):
         command = commands.add_parser(action)
         command.add_argument("--report", type=Path, required=True)
-        if action == "issue-publish":
+        if action in ("issue-publish", "issue-comment-publish"):
             command.add_argument("--prepared", required=True)
             command.add_argument("--user-event", required=True)
 

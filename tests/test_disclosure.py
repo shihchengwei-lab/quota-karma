@@ -63,6 +63,83 @@ class DisclosureTests(unittest.TestCase):
         self.assertIn("Time: 0.1", self.ws.read_json(f".review-state/issues/{key}.json")["replay"]["stdout"])
         post.assert_called_once()
 
+    @patch("issue_publication.github_login", return_value="me")
+    @patch("issue_publication.api")
+    @patch("subprocess.run")
+    def test_existing_issue_reply_checks_and_readback(self, post, api, login):
+        url = "https://github.com/example/lib/issues/12"
+        issue = dict(html_url=url, title="Sample", body="description", user=dict(login="writer"),
+                     node_id="I", state="open", locked=False, comments=0, assignees=[], updated_at="a")
+        draft = "Observations\n\n" + ISSUE
+        report = dict(kind="issue", issue=url, head_commit="c"*40, security="non_security",
+                      policy=dict(POLICY, compatibility="compatible"), duplicate_check="checked",
+                      evidence=dict(kind="tested", basis="test", files=["review-materials/probe.json"]),
+                      draft=draft, body="Observations")
+        self.ws.create_json("review-materials/probe.json", {"value": 1})
+        self.ws.strategy.write_text('\x60\x60\x60cooldown\n{"hours":72,"limit":2,"days":10,'
+                                    '"ledger":"events.json"}\n\x60\x60\x60\n', encoding="utf8")
+        self.ws.create_json("events.json", [])
+        link = url+"#issuecomment-123"
+        payload = dict(html_url=link, body=draft, user=dict(login="me"), created_at="2026-01-01T00:00:00Z")
+        endpoints = {"commits/HEAD":dict(sha="c"*40), "issues/12":issue,
+                     "issues/12/comments?per_page=100":[], "issues/12/timeline?per_page=100":[],
+                     "issues/comments/123":payload}
+        api.side_effect = lambda path, **kwargs: endpoints[path.removeprefix("repos/example/lib/")]
+        def prepare(data):
+            name = "r"+str(len(list(self.ws.root.glob("r*.json"))))+".json"
+            self.ws.create_json(name, data)
+            preview = self.call("issue-comment-prepare", "--report", name)
+            self.assertEqual((url, draft, False), (preview["destination"], preview["draft"], preview["approved"]))
+            return ["--report", name, "--prepared", preview["prepared_id"], "--user-event"]
+        for invalid in (dict(report, draft="Observations"), dict(report, issue=url.replace("issues", "pull"))):
+            with self.assertRaises(ValueError):
+                prepare(invalid)
+        flags = prepare(report)
+        def send(event="approved"):
+            return self.call("issue-comment-publish", *flags, event)
+        with self.assertRaises(ValueError):
+            send(" ")
+        for change in [dict(assignees=[{"login":"other"}]), dict(state="closed"), dict(pull_request={}),
+                       dict(comments=1), dict(updated_at="b"), dict(locked=True)]:
+            with patch.dict(issue, change), self.assertRaises(ValueError):
+                send()
+        with patch.dict(endpoints, {"issues/12/timeline?per_page=100":[dict(event="connected")]}), self.assertRaises(ValueError):
+            send()
+        with patch.dict(endpoints["commits/HEAD"], sha="d"*40), self.assertRaises(ValueError):
+            send()
+        with patch("issue_publication.github_login", return_value="someone"), self.assertRaises(ValueError):
+            send()
+        evidence = self.ws.material("review-materials/probe.json")
+        original = evidence.read_bytes()
+        evidence.write_text("{}", encoding="utf8")
+        with self.assertRaises(ValueError):
+            send()
+        evidence.write_bytes(original)
+        ledger = self.ws.path("events.json")
+        ledger.write_text(json.dumps([dict(login="writer", kind="pending", at="2026-01-01T00:00:00Z",
+                                          source=url, target="https://github.com/other/lib/pull/1")]))
+        with self.assertRaisesRegex(ValueError, "Reconcile"):
+            send()
+        ledger.write_text("[]")
+        post.assert_not_called()
+        post.return_value = subprocess.CompletedProcess([], 0, b'{"id":123}')
+        self.assertEqual(send(), {"posted":link})
+        self.assertEqual(post.call_args.args[0][-3:], ["repos/example/lib/issues/12/comments", "--input", "-"])
+        self.assertEqual(json.loads(post.call_args.kwargs["input"]), {"body":draft})
+        self.assertEqual(self.ws.read_json("events.json")[0]["source"], link)
+        with self.assertRaisesRegex(ValueError, "already delivered"):
+            send()
+        post.assert_called_once()
+
+        report.update(body="Second", draft="Second\n\n"+ISSUE)
+        draft = report["draft"]
+        flags = prepare(report)
+        with self.assertRaisesRegex(ValueError, "Do not resend"):
+            send()
+        with self.assertRaisesRegex(ValueError, "Uncertain delivery"):
+            send()
+        self.assertEqual(post.call_count, 2)
+
     def test_preview_is_idempotent_for_each_record_type(self):
         for kind, evidence, expected in (("pr", "tested", LINE), ("pr", "static", "*AI-assisted review.*"),
                                          ("issue", "tested", ISSUE)):

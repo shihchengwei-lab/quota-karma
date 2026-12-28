@@ -32,7 +32,7 @@ Suppose you’re waiting for replies on two PRs you reviewed and one you submitt
 
 Refresh the list with Codex before planning. The offline `plan` command can suggest a smaller check or flag a follow-up without contacting GitHub or calling a model. Archived comments remain visible for context and take no waiting slots. Without a list, screening and startup use only the review ledger and warn you about the missing context.
 
-When two opportunities offer similar value for the effort, ask Codex to [compare recent human responses](scripts/README.md#compare-a-shortlist). For a proposed contribution, it checks how often outside contributors hear back. For a review, it checks how often the PR author replies to feedback. You can start without personal history or custom preferences. Fetching a missing sample uses GitHub CLI and spends no arc9 calls.
+Ask for the next contribution and Codex will explore both issues you could fix and PRs you could review. It [ranks each group separately](scripts/README.md#compare-a-shortlist) and explains the tradeoff between the finalists. Specify an activity to narrow the search. For a proposed contribution, it checks how often outside contributors hear back. For a review, it checks how often the PR author replies to feedback. You can start without personal history or custom preferences. Fetching a missing sample uses GitHub CLI and spends no arc9 calls.
 
 ## What Can I Ask?
 

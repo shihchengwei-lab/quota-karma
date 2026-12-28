@@ -29,7 +29,7 @@ def settings(ws):
     return config
 
 
-def eligible(ws, cases, entries, mode, items, config):
+def eligible(ws, cases, entries, mode, items, config, *, paired=False):
     if mode not in ("review", "submit"):
         raise ValueError("Choose review or submit")
     passed, skipped, seen = [], [], set()
@@ -46,7 +46,11 @@ def eligible(ws, cases, entries, mode, items, config):
         args = SimpleNamespace(**{k: row.get(k) for k in
             ("candidate", "capacity", "project", "impact", "cost", "benefit", "simplest", "extra")},
             direct=False)
-        result = plan(cases, entries, args, assessment=ws.read_json(row["policy"]))
+        assessment = ws.read_json(row["policy"])
+        if paired and mode == "submit" and assessment.get("policy", {}).get("submit") not in ("allowed", "silent"):
+            skipped.append([url, "defer", ["Check AI permission for submitting code."]])
+            continue
+        result = plan(cases, entries, args, assessment=assessment)
         if (result["decision"] != "consider" or args.impact != "material"
                 or args.cost not in ("check", "change", "ongoing")):
             skipped.append([url, result["decision"], result["reasons"]])
@@ -59,13 +63,78 @@ def eligible(ws, cases, entries, mode, items, config):
     return passed, skipped
 
 
+# These scales have the same meaning for both activities. Never compare a
+# repository response rate to a PR author's reply rate or mix their type tiers.
+SCALES = {
+    "value": ("high", "material"),
+    "uptake": ("supported", "uncertain", "weak"),
+    "cost": ("check", "change", "ongoing"),
+    "follow_up": ("light", "bounded", "ongoing"),
+}
+MODES = ("submit", "review")
+
+
+def text(record, field):
+    value = record.get(field)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"Explain {field} for the comparison")
+    return value
+
+
+def finalist(mode, row, item):
+    facts = {key: item.get(key) for key in SCALES}
+    for key, options in SCALES.items():
+        if facts[key] not in options:
+            raise ValueError(f"Choose {key} from {options}")
+    return dict(mode=mode, candidate=row["candidate"], benefit=text(item, "benefit"),
+                simplest=text(item, "simplest"), basis=text(item, "basis"),
+                response=row["level"], partnership=row["partnership"], **facts)
+
+
+def choose(finalists, config, tie=None):
+    priority = config.get("priority", list(SCALES))
+    if not isinstance(priority, list) or sorted(priority) != sorted(SCALES):
+        raise ValueError("List each comparison priority exactly once")
+    if not finalists:
+        return dict(recommendation=None, reason="no eligible candidate")
+    if len(finalists) == 1:
+        return dict(recommendation=finalists[0]["candidate"], reason="only eligible activity")
+    a, b = finalists
+    for key in priority:
+        scale = SCALES[key]
+        if a[key] != b[key]:
+            winner, other = sorted(finalists, key=lambda f: scale.index(f[key]))
+            return dict(recommendation=winner["candidate"], alternative=other["candidate"],
+                        reason=f"{key}: {winner[key]} vs {other[key]}")
+    if not tie:
+        return dict(recommendation=None, reason="Tie. Supply a candidate and evidence for the deciding tradeoff.")
+    if tie.get("candidate") not in (a["candidate"], b["candidate"]):
+        raise ValueError("Tie decision must name a finalist")
+    return dict(recommendation=tie["candidate"], reason=text(tie, "basis"),
+                alternative=next(f["candidate"] for f in finalists if f["candidate"] != tie["candidate"]))
+
+
 def run(ws, batch, fetch):
     config = settings(ws)
     cases = ws.read_json("review-cases.json")["cases"]
-    mode = batch["mode"]
+    mode = batch.get("mode", "both")
+    paired = mode == "both"
+    if paired:
+        pools = batch.get("pools", {})
+        if set(pools) != set(MODES) or "items" in batch:
+            raise ValueError("Explore both submit and review before recommending")
+        for pool in pools.values():
+            text(pool, "search")
+            if not isinstance(pool.get("items"), list):
+                raise ValueError("Supply items for each search")
+            if not pool["items"]:
+                text(pool, "empty_reason")
+    elif mode in MODES and "pools" not in batch:
+        pools = {mode: batch}
+    else:
+        raise ValueError("Use both pools or one explicit activity")
     fresh = not cases and not ws.path("commitments.json").exists()
     entries = [] if fresh else ws.read_json("commitments.json")
-    passed, skipped = eligible(ws, cases, entries, mode, batch["items"], config)
     cutoff = datetime.now(timezone.utc)
     history = ws.read_json(config["history"]) if config.get("history") else []
     # Current lifecycle facts are only used in live comparisons, never backdated.
@@ -75,8 +144,12 @@ def run(ws, batch, fetch):
             history.append(dict(mode="review", url=case["pr_url"],
                                 at=cutoff.isoformat(), result="accepted"))
     viewer = batch["viewer"]
-    if mode == "review" and any(row["author"].lower() == viewer.lower() for row in passed):
-        raise ValueError("Only compare reviews of other authors")
+    groups = {}
+    for activity, pool in pools.items():
+        passed, skipped = eligible(ws, cases, entries, activity, pool["items"], config, paired=paired)
+        if activity == "review" and any(row["author"].lower() == viewer.lower() for row in passed):
+            raise ValueError("Only compare reviews of other authors")
+        groups[activity] = (passed, skipped)
     calls = 0
 
     def lookup(repo, author):
@@ -85,9 +158,24 @@ def run(ws, batch, fetch):
         calls += count
         return data
 
-    rows = compare(passed, mode, history, cutoff, config, viewer, lookup)
-    return dict(mode=mode, as_of=cutoff.isoformat(), queries=calls, skipped=skipped, order=rows,
-                warnings=["No external ledger. Confirm project workload before recommending."] if fresh else [])
+    ranked, finalists = {}, []
+    for activity, (passed, skipped) in groups.items():
+        rows = compare(passed, activity, history, cutoff, config, viewer, lookup)
+        ranked[activity] = dict(order=rows, skipped=skipped)
+        if paired:
+            pool = pools[activity]
+            ranked[activity]["search"] = pool["search"]
+            if not pool["items"]:
+                ranked[activity]["empty_reason"] = pool["empty_reason"]
+            if rows:
+                best = next(item for item in passed if item["candidate"] == rows[0]["candidate"])
+                finalists.append(finalist(activity, rows[0], best))
+    result = dict(mode=mode, as_of=cutoff.isoformat(), queries=calls,
+                  warnings=["No external ledger. Confirm project workload before recommending."] if fresh else [])
+    if not paired:
+        return {**result, **ranked[mode]}
+    return dict(**result, pools=ranked, finalists=finalists,
+                **choose(finalists, config, batch.get("tie")))
 
 
 if __name__ == "__main__":
@@ -100,6 +188,7 @@ if __name__ == "__main__":
     ws = Workspace.open(args.workspace)
     result = run(ws, ws.read_json(args.input), args.fetch)
     if not args.evidence:
-        for row in result["order"]:
-            row.pop("evidence")
+        for group in result.get("pools", {"single": result}).values():
+            for row in group["order"]:
+                row.pop("evidence")
     print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -1,6 +1,6 @@
 # General discovery
 
-Ask what the user wants to help with only if the request needs clarification. Use the [selection criteria](../SPEC.md#picking-a-pr) to identify a behavior worth checking.
+For an unspecified activity, follow the [two searches](../scripts/README.md#compare-a-shortlist) and compare the finalists. Ask what the user wants to help with only if the request needs clarification. Use the [selection criteria](../SPEC.md#picking-a-pr) to identify a behavior worth checking.
 
 Translate the user’s preferences into private [screening options](../scripts/README.md#plan-the-next-step-offline). Use the same preferences through review startup.
 

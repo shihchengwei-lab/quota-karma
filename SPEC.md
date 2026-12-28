@@ -56,6 +56,8 @@ Only open, unmerged, non-draft PRs with GitHub author association `CONTRIBUTOR`,
 
 Keep individual overrides private. Direct selection changes discovery only.
 
+For an unspecified contribution activity, explore both issue-backed submissions and reviews of other authors' PRs within the requested scope. Require evidence of each search, including the reason for an empty pool. A failed search is incomplete. Check demand, assignment, duplicates, applicable AI permissions, workload and contact limits independently. Rank each activity separately before comparing its strongest eligible candidate on expected benefit, adoption evidence, verification effort and follow-up burden. Response rates measure different events. Do not treat them as comparable adoption probabilities. No activity quota or automatic preference for reviews. Recommend one candidate with the tradeoff or explain why none qualifies. A specific activity or direct target keeps its own workflow.
+
 | Adjustable default | Automatic discovery | Direct PR |
 | --- | --- | --- |
 | Anthropic since 2026-12-20 · [Why?](https://www.anthropic.com/news/expanding-safeguards-ai-research) | Exclude `anthropics/*` and other official Anthropic repositories from issue, patch and review suggestions | Honor a specific PR request |

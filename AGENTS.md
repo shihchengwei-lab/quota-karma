@@ -19,7 +19,7 @@ Use the user's language for conversation, preferences and private reports. Read 
 | Task | Entry point |
 | --- | --- |
 | Plan only | [Planning requirements](SPEC.md#contribution-planning) and [offline planner](scripts/README.md#plan-the-next-step-offline) |
-| Select a PR | [Choose and agree](WORKFLOW.md#1-choose-and-agree) |
+| Recommend the next contribution or select a PR | [Choose and agree](WORKFLOW.md#1-choose-and-agree) |
 | Start or resume a review | [Workflow](WORKFLOW.md) and [authorization](SPEC.md#one-review-one-authorization). Verify chat consent before spending. |
 | Draft or publish | [Value of each finding](SPEC.md#filtering-for-usefulness) and [delivery steps](WORKFLOW.md#4-prepare-and-deliver). Verify separate consent for the exact message and destination. |
 | Reconcile or register a manual post | [Delivery steps](WORKFLOW.md#4-prepare-and-deliver). Never send a second message. |

@@ -88,7 +88,23 @@ Create the ledger as a JSON array before enabling the rule. Seed it from verifie
 
 ## Compare a shortlist
 
-After addressing owed work, compare only feasible candidates of similar technical value and cost in the same activity. Skip direct requests. Keep the full search and its original order. Use a small shortlist for the extra GitHub queries. Check exclusions, current policy for the actual activity, project load, duplicates, feasibility and demand first. Never use a review-only permission as permission to submit code.
+For “what next?” without an activity, gather both unclaimed issues with verified demand and open PRs from other authors. Omit `mode` or use `both`. The agent gathers the candidates. The command checks the supplied pools and compares them. A missing search or unavailable sample must be resolved before recommending. A completed search with no candidates requires an `empty_reason`.
+
+Each pool takes a `search` description with scope and evidence and an `items` array using the fields below. Add `policy.submit` (`allowed` or checked `silent`) to the issue assessment for code contributions. Check the entire workflow, including follow-up. Add these fields to each item for the final comparison.
+
+| Field | Strongest first |
+| --- | --- |
+| `value` | `high` for a consequential, evidenced improvement, otherwise `material` |
+| `uptake` | `supported` by a concrete demand or cooperation signal, `uncertain` when unclear, `weak` with contrary evidence |
+| `cost` | Existing smallest useful verification effort, `check`, `change`, `ongoing` |
+| `follow_up` | `light` for clarification, `bounded` for revisions and retesting, `ongoing` for continuing support |
+| `basis` | Cite the evidence for the assessments and remaining uncertainty |
+
+Only the winners of the independent rankings advance. The first different field above decides. Override the order with `priority` in the private adoption block, listing all four scales once. Neither contribution types nor raw reply rates transfer across activities. Verify the assessments against the returned evidence and rerun with corrections. For an exact tie, supply a top-level `tie` with a finalist's `candidate` and a specific `basis` after checking the distinguishing facts. With one eligible pool explain the other's absence. With neither, stop.
+
+For example, combine two existing input files by putting their item arrays in `pools.submit.items` and `pools.review.items` with one top-level `viewer`. Record `pools.submit.search` and `pools.review.search` separately. Run the same command below. Read `finalists`, `recommendation`, `reason` and each pool's skips before final screening.
+
+For an explicit activity, use the single-mode input below. After addressing owed work, compare only feasible candidates of similar technical value and cost in the same activity. Skip direct requests. Keep the full search and its original order. Use a small shortlist for the extra GitHub queries. Check exclusions, current policy for the actual activity, project load, duplicates, feasibility and demand first. Never use a review-only permission as permission to submit code.
 
 ```powershell
 python -X utf8 -B scripts/shortlist.py --workspace $workspace --input review-materials/shortlist.json --fetch
@@ -290,7 +306,9 @@ Write just the message body. Before showing a preview, use `draft --report FILE`
 
 For PRs, `prepare` renders the final footer in every report before approval. Show its returned draft. Run `approve` for that exact draft after consent, then `publish PR --finding ID`. The core reads the approved message, checks its evidence and discussion, records one attempt, posts through GitHub CLI and verifies the author, destination and full text. There is no transport selector or raw-body send command. Use the GitHub connector for reads only. After a 403, timeout or uncertain result, use `reconcile` without resending. A static preview does not waive existing reproduction requirements. Independent manual posts can still be registered without rewriting them.
 
-For GitHub issues use `issue-prepare --report FILE` with the checked `repository` (owner/name), `title`, `body`, `security` (`non_security`), `duplicate_check`, `policy`, `head_commit` (default branch), and the same `verification` object with isolated replay as for a PR. Show the exact destination, title and body. After separate explicit approval, recheck the project rules and duplicates. Use `issue-publish --report FILE --prepared ID --user-event REFERENCE`. It repeats the replay, checks the revision, records the attempt and reads the posted issue back. After an uncertain result inspect the account and destination before any further action. Keep the attempt under `.review-state/issues/` and never retry blindly.
+To reply to an existing unassigned issue, use `issue-comment-prepare --report FILE`. Include the tested issue preview fields, its exact rendered `draft`, `evidence.files` (private material paths), the full `issue` URL, `head_commit`, `security` set to `non_security` and `duplicate_check`. Confirm policy compatibility and inspect the discussion, claims and related PRs. Check the returned destination, account and text against the user's approval. Use `issue-comment-publish --report FILE --prepared ID --user-event REFERENCE` only with that approval. It rechecks the snapshot, evidence hashes and cooldown, then verifies the posted comment. Inspect GitHub and the private `.review-state/issue-comments/` record if delivery is uncertain. Never retry blindly.
+
+For new GitHub issues use `issue-prepare --report FILE` with the checked `repository` (owner/name), `title`, `body`, `security` (`non_security`), `duplicate_check`, `policy`, `head_commit` (default branch), and the same `verification` object with isolated replay as for a PR. Show the exact destination, title and body. After separate explicit approval, recheck the project rules and duplicates. Use `issue-publish --report FILE --prepared ID --user-event REFERENCE`. It repeats the replay, checks the revision, records the attempt and reads the posted issue back. After an uncertain result inspect the account and destination before any further action. Keep the attempt under `.review-state/issues/` and never retry blindly.
 
 Only when the project requires naming a tool or model, add `"disclosure": {"source": "policy URL", "requirement": "name the tool", "tool": "OpenAI Codex"}` to `policy` before approval. The core inserts the name into its fixed line. If another format is mandatory, stop until supported. Old drafts with missing, hidden, duplicate or inconsistent footers need fresh preparation and approval. Never work around a failed check with a raw API request, direct plugin post or ad hoc script.
 
