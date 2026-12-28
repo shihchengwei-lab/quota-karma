@@ -66,6 +66,39 @@ python -X utf8 -B scripts/pr_workflow.py --workspace $workspace discussion $pr -
 
 Use `--since` when the earlier discussion has already been checked. It fetches a fresh snapshot and reports changed PR fields, added or edited entries and removed IDs for both groups. Read removals from the old snapshot. Check the full text whenever an excerpt could hide a duplicate, resolution or change of meaning.
 
+## Compare a shortlist
+
+After addressing owed work, compare only feasible candidates of similar technical value and cost in the same activity. Skip direct requests. Keep the full search and its original order. Use a small shortlist for the extra GitHub queries. Check exclusions, current policy for the actual activity, project load, duplicates, feasibility and demand first. Never use a review-only permission as permission to submit code.
+
+```powershell
+python -X utf8 -B scripts/shortlist.py --workspace $workspace --input review-materials/shortlist.json --fetch
+```
+
+Example private input for an issue-backed proposal. Supply the same candidate-bound policy file as for `plan`. Set `excluded` to false only after checking all exclusions. Use `mode: review` for reviewing someone else's PR, with its PR URL, verified `author` login and a review kind. Use the contributor's actual login for `viewer`. For a proposal without an issue, establish demand separately. Never invent a target.
+
+```json
+{"mode":"submit","viewer":"contributor","items":[
+  {"candidate":"https://github.com/example/lib/issues/10","policy":"review-materials/10.json",
+   "excluded":false,"kind":"tests","capacity":"available","project":"clear",
+   "impact":"material","benefit":"Cover the missing retry path","cost":"change",
+   "simplest":"Replay one failed request","extra":"Maintainer requested durable coverage"}
+]}
+```
+
+The normal planning checks run before sampling. Only material proposals marked `consider` advance. Stop for misclassified activities, missing evidence or unresolved obligations. An order is advice only. Apply normal screening, age, permission and workload checks before recommending one candidate. Never spend quota or post from this step.
+
+A new workspace can compare candidates without contribution history or a custom strategy. With no cases and no external ledger the tool warns to confirm outside commitments. Existing cases still require the ledger. An unreadable or invalid ledger must be repaired.
+
+Compare only technically comparable candidates. By default all kinds share one tier, including new or omitted kinds. Cooperation is evidence only. Use the observed 14-day response rate to break ties when every candidate in the tier has enough data. Otherwise retain input order. The tool reports raw statistics without assigning response bands.
+
+An optional `adoption` JSON fence in the private strategy overrides [defaults](adoption.py). Set `submit` and `review` independently to ordered arrays of kind groups, for example `"submit": [["guide", "example"], ["tests"]]`. Supply both `normal` and `active` percentage cutoffs to enable bands. Unknown samples share the middle band for ordering. Set `prefer_partnership` to true to place repeated silence last within a tier and prefer proven cooperation on response ties. Check decisive examples with `--evidence`.
+
+`history` points to a private JSON array of {mode, url, at, result}. Record a dated GitHub URL for each verified outcome. Use accepted for approval, merge or adoption, requested for an explicit invitation, silent for a confirmed outstanding item dated at submission. Refresh stale entries before reuse. Keep withdrawals and superseded work separate. A single PR counts once. Review outcomes come from the current registry too. Do not backdate current outcomes during replay.
+
+Only `--fetch` allows missing public samples to be read via GitHub CLI. Reuse private snapshots for the same UTC day and scope. A query considers up to 40 PRs across all states created during the previous 90 days excluding the last 14 full days and today. Take up to 20 eligible, deduplicated cases. For submissions exclude staff, bots and self, then measure from creation to the first other human response. For reviews use the same author's earlier PRs here and measure from first outside feedback to an author response. Require a full 14 days of observation. Omit truncated discussions. Report the median among responders, unanswered count and 14-day rate over all eligible cases. Fewer than five is unknown by default.
+
+This is a proxy. Role labels can change and comments, approvals and review summaries may miss inline-only replies, edits and off-platform context. Automation and administrative filtering are heuristic. Inspect ambiguous cases and mark unreliable comparisons unknown. Do not infer acceptance from a response.
+
 ## Plan the next step offline
 
 Codex can prepare a private `commitments.json` at the workspace root from verified records. Refresh it before use. Use `[]` only after checking for outstanding work outside the review registry.

@@ -6,6 +6,10 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.5.0 · Comparing contribution opportunities
+
+[Shortlist tests](../tests/test_adoption.py) cover separate response windows for submissions and reviews, incomplete samples, private preferences, cache reuse and a first run without history. [Planning](../tests/test_planning.py) and [workflow](../tests/test_workflow.py) checks cover eligibility and delivery controls. No registry migration is required for the [shortlist tool](../scripts/README.md#compare-a-shortlist).
+
 ## v0.4.0 · Deciding what to test and recording the results
 
 [Planning tests](../tests/test_planning.py) check whether the proposed experiment can change a comment decision. [Workflow tests](../tests/test_workflow.py) cover adding evidence while preserving the original review and pending replies, keeping unverified checks open, and rejecting mismatched revisions and invalid batches.

@@ -1,0 +1,178 @@
+"""Offline selection contracts, using invented evidence only."""
+from datetime import timedelta
+from pathlib import Path
+import sys
+import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from adoption import DEFAULT, compare, instant, partnership, responses
+from review_cases import initialize
+from shortlist import run
+
+NOW = instant("2026-12-20T00:00:00Z")
+ROOT = "https://github.com/example/lib/"
+USER = {"login": "writer", "__typename": "User"}
+
+
+def pr(i, days=30, role="NONE"):
+    return dict(url=ROOT+"pull/"+str(i), author=USER, authorAssociation=role,
+                createdAt=(NOW-timedelta(days=days)).isoformat(),
+                comments=dict(totalCount=0, nodes=[]), reviews=dict(totalCount=0, nodes=[]))
+
+
+def reply(row, day, login="reader", text="Please add a regression test"):
+    event = dict(url=row["url"]+"#comment", author=dict(USER, login=login), bodyText=text,
+                 createdAt=(instant(row["createdAt"])+timedelta(days=day)).isoformat())
+    row["comments"]["nodes"].append(event)
+    row["comments"]["totalCount"] += 1
+    return event
+
+
+def stats(rows, mode="submit"):
+    return responses(dict(nodes=rows), mode, "me", "writer", NOW, DEFAULT)
+
+
+class AdoptionTests(unittest.TestCase):
+    def test_maturity_and_denominator(self):
+        rows = [pr(i) for i in range(5)]
+        for row, day in zip(rows, [1, 2, 14, 15]):
+            reply(row, day)
+        result = stats(rows+[pr(6, 13), pr(7, 91), pr(8, role="MEMBER"), rows[0]])
+        self.assertEqual((result["sample"], result["percent"], result["median_days"],
+                          result["level"], result["unanswered"]), (5, 60, 8, "ungraded", 1))
+        self.assertEqual(stats(rows[:4])["level"], "unknown")
+        self.assertEqual(stats([pr(i) for i in range(30)])["sample"], 20)
+
+    def test_no_false_credit(self):
+        row = pr(1)
+        for actor in ["writer", "me", "istio-testing", "build-bot"]:
+            reply(row, 2, actor)
+        for text in ["/ok-to-test", "I have read the CLA Document", "Automated adversarial review"]:
+            reply(row, 2, text=text)
+        reply(row, 32)
+        reply(row, 1)["lastEditedAt"] = NOW.isoformat()
+        reply(row, 3)["author"]["__typename"] = "Bot"
+        self.assertEqual(stats([row])["unanswered"], 1)
+        row["comments"]["totalCount"] += 1
+        self.assertEqual(stats([row])["sample"], 0)
+
+    def test_separate_clocks(self):
+        row = pr(1)
+        reply(row, 1, "writer")
+        reply(row, 6)
+        reply(row, 8, "writer", "Fixed")
+        self.assertEqual(stats([row])["median_days"], 6)
+        self.assertEqual(stats([row], "review")["median_days"], 2)
+        self.assertEqual(stats([pr(2)], "review")["sample"], 0)
+
+    def test_separate_experience_and_no_lookahead(self):
+        event = dict(url=ROOT+"pull/1", mode="submit", result="accepted",
+                     at=(NOW-timedelta(days=1)).isoformat())
+        evidence = [event, event, dict(event, url=ROOT+"pull/2", at=(NOW+timedelta(seconds=1)).isoformat())]
+        for mode, repo, expected in [("submit","example/lib","positive"),
+                                     ("review","example/lib","new"), ("submit","example/other","new")]:
+            self.assertEqual(partnership(evidence, mode, repo, NOW), expected)
+
+    def test_priority_and_stable_ties(self):
+        data = [dict(candidate=ROOT+"issues/"+str(i), kind=k)
+                for i,k in enumerate(["example", "tests", "performance", "correctness"], 1)]
+        custom = dict(DEFAULT, submit=[["performance", "correctness"], ["tests"], ["example"]])
+        order = compare(data, "submit", [], NOW, custom, "me", lambda *_: dict(nodes=[]))
+        self.assertEqual([r["kind"] for r in order], ["performance","correctness","tests","example"])
+
+    def test_plan_before_sampling(self):
+        with TemporaryDirectory() as folder, patch("shortlist.sample", return_value=({"nodes":[]},0)) as read:
+            ws = initialize(Path(folder).resolve()/"private")
+            ws.create_json("commitments.json", [])
+            items = []
+            for i,fit in enumerate(["conditional","compatible","compatible"], 1):
+                url = ROOT+"issues/"+str(i)
+                policy = dict(review="allowed", comment="allowed", compatibility=fit,
+                              source="CONTRIBUTING.md", basis="example evidence")
+                ws.create_json(str(i), dict(issue=url, policy=policy))
+                items.append(dict(candidate=url, kind="guide", policy=str(i), excluded=False,
+                                  capacity="available", project="crowded" if i==2 else "clear",
+                                  impact="material", cost="check", benefit="test", simplest="example"))
+            result = run(ws, dict(viewer="me", mode="submit", items=items), False)
+            self.assertEqual(len(result["skipped"]), 2)
+            self.assertEqual(result["order"][0]["candidate"], ROOT+"issues/3")
+            read.assert_called_once()
+
+    def test_cache_reuse_and_isolation(self):
+        from response_sample import sample
+        with TemporaryDirectory() as folder, patch("response_sample.subprocess.check_output") as call:
+            ws = initialize(Path(folder).resolve()/"private")
+            call.return_value = b'{"data":{"search":{"nodes":[],"issueCount":0}}}'
+            with self.assertRaises(FileNotFoundError):
+                sample(ws, "example/lib", "", NOW, "me")
+            self.assertEqual(sample(ws, "example/lib", "", NOW, "me", True)[1], 1)
+            self.assertEqual(sample(ws, "example/lib", "", NOW, "me")[1], 0)
+            with self.assertRaises(FileNotFoundError):
+                sample(ws, "example/lib", "writer", NOW, "me")
+            with self.assertRaises(FileNotFoundError):
+                sample(ws, "example/lib", "", NOW+timedelta(days=1), "me")
+            call.assert_called_once()
+
+    def test_live_review_uses_registry_not_submission_credit(self):
+        with TemporaryDirectory() as folder, patch("shortlist.sample", return_value=({"nodes":[]},0)):
+            ws = initialize(Path(folder).resolve()/"private")
+            ws.create_json("commitments.json", [])
+            url = ROOT+"pull/90"
+            policy = dict(review="allowed", comment="allowed", compatibility="compatible",
+                          source="Policy", basis="Example evidence")
+            ws.create_json("policy.json", dict(pr=url, policy=policy))
+            item = dict(candidate=url, kind="integration", author="writer", policy="policy.json",
+                        excluded=False, capacity="available", project="clear", impact="material",
+                        cost="check", benefit="verify", simplest="check")
+            batch = dict(viewer="me", mode="review", items=[item])
+            with patch("shortlist.eligible", return_value=([item], [])), patch.object(
+                    ws, "read_json", side_effect=[{"cases":[dict(pr_url=ROOT+"pull/5",
+                         lifecycle=dict(author_action="fixed"))]}, []]):
+                self.assertEqual(run(ws, batch, False)["order"][0]["partnership"], "positive")
+            self.assertEqual(run(ws, batch, False)["order"][0]["partnership"], "new")
+
+    def test_new_user_both_modes_without_external_files(self):
+        with TemporaryDirectory() as folder, patch("shortlist.sample", return_value=({"nodes":[]},0)):
+            ws = initialize(Path(folder).resolve()/"private")
+            for mode, path, field in [("review", "pull", "pr"), ("submit", "issues", "issue")]:
+                items = []
+                for i, kind in enumerate(["tutorial", "performance"], 1):
+                    url = ROOT + path + "/" + str(i)
+                    policy = dict(review="allowed", comment="allowed", compatibility="compatible",
+                                  source="Policy", basis="Example evidence")
+                    name = mode + str(i) + ".json"
+                    ws.create_json(name, {field: url, "policy": policy})
+                    items.append(dict(candidate=url, author="other", kind=kind, policy=name,
+                                      excluded=False, capacity="available", project="clear",
+                                      impact="material", cost="check", benefit="test", simplest="check"))
+                result = run(ws, dict(viewer="me", mode=mode, items=items), False)
+                self.assertEqual([r["kind"] for r in result["order"]], ["tutorial", "performance"])
+                self.assertTrue(result["warnings"])
+                self.assertFalse(ws.path("commitments.json").exists())
+                self.assertEqual(ws.read_json("review-cases.json")["cases"], [])
+
+    def test_default_response_tie_breaker_and_optional_bands(self):
+        rows = [dict(candidate=f"https://github.com/{owner}/lib/issues/1")
+                for owner in ("first", "second")]
+        def lookup(repo, author):
+            items = [pr(i) for i in range(5)]
+            for row in items[:3 if repo.startswith("first/") else 4]:
+                reply(row, 1)
+            return dict(nodes=items)
+        result = compare(rows, "submit", [], NOW, DEFAULT, "me", lookup)
+        self.assertEqual([r["percent"] for r in result], [80, 60])
+        self.assertEqual([r["level"] for r in result], ["ungraded", "ungraded"])
+        config = dict(DEFAULT, normal=50, active=75)
+        result = compare(rows, "submit", [], NOW, config, "me", lookup)
+        self.assertEqual([r["level"] for r in result], ["active", "normal"])
+
+    def test_partnership_is_evidence_until_enabled(self):
+        rows = [dict(candidate=f"https://github.com/{owner}/lib/issues/1")
+                for owner in ("first", "second")]
+        history = [dict(mode="submit", url="https://github.com/second/lib/pull/2",
+                        at=NOW.isoformat(), result="accepted")]
+        for cfg, top in [(DEFAULT, "new"), (dict(DEFAULT, prefer_partnership=True), "positive")]:
+            ordered = compare(rows, "submit", history, NOW, cfg, "me", lambda *_: dict(nodes=[]))
+            self.assertEqual(ordered[0]["partnership"], top)
