@@ -1,6 +1,6 @@
 # An author-facing PR comment
 
-Use the [brief](scripts/README.md#before-writing) and the [grouping and evidence rules](SPEC.md#decide-what-to-send). Write in the language and format the project expects. Open with your observation and its consequence. Assume the author knows the PR. Give each finding its own evidence, with the actual fenced snippet and results. Ask a question only if the reader needs to decide something or can supply missing context.
+Use this example after the [brief](scripts/drafts.md#before-writing). Apply the [message criteria](SPEC.md#decide-what-to-send) to each finding. Assume the author knows the PR. Start with the observation and its consequence. Ask a question only if the reader needs to decide something or can supply missing context.
 
 > At [reviewed revision], [supported operation and conditions] produces [observed effect on the user].
 >
@@ -10,4 +10,4 @@ Use the [brief](scripts/README.md#before-writing) and the [grouping and evidence
 >
 > [Brief baseline comparison or explanation of the promised fix, if relevant.]
 
-Write only the body. [Render the disclosure](scripts/README.md#ai-disclosure) before showing the draft. Leave out speculation, internal workflow labels, personal paths and links that only the reviewer can access. Do not use this template for a security concern. No draft authorizes its own publication.
+[Render the disclosure](scripts/drafts.md#ai-disclosure) before showing the draft. Leave out speculation, internal labels, personal paths and links only the reviewer can access.

@@ -44,7 +44,7 @@ python -X utf8 -B "CORE_HOME/TAG/scripts/setup.py" install --repo OWNER/quota-ka
 
 `doctor` runs the same checks on demand. Supply `--arc9 "SKILL_DIRECTORY"` to doctor, install, develop or update for a trusted nonstandard installation. The default is `$CODEX_HOME/skills/arc9` or `~/.codex/skills/arc9`. The tool checks Git, Codex and GitHub CLI availability and sign-in, Docker engine access, the installed skill's local conversion of synthetic materials, and a disposable case write and read. On Windows, the Docker check follows the runner's WSL fallback.
 
-The GitHub account check may need network access. The [arc9 settings check](../scripts/README.md#arc9-handoff) reads the runner's intended launch options without starting Codex for a review. No model is called, image pulled or comment sent. Passing verifies local prerequisites. It does not verify available quota, a complete live review or the ability to run a specific project's image.
+The GitHub account check may need network access. The [arc9 settings check](../scripts/arc9.md#arc9-handoff) reads the runner's intended launch options without starting Codex for a review. No model is called, image pulled or comment sent. Passing verifies local prerequisites. It does not verify available quota, a complete live review or the ability to run a specific project's image.
 
 For development, check the prerequisites in step 1 and choose a separate workspace as in step 2. Skip the release lookup and installation in steps 3–5. From the chosen checkout run the following command, replacing WORKSPACE with an absolute path.
 
@@ -70,17 +70,17 @@ A release lookup is due seven days after installation, activation or the most re
 
 ### User-requested update
 
-Back up the workspace before upgrading. Existing workflow 2.2 through 2.4 history remains readable in place. Saving a new technical finding or session comment can advance 2.2 to 2.3. A [supplement](../scripts/README.md#record-later-runtime-evidence) needs at least 2.4.
+Back up the workspace before upgrading. Existing workflow 2.2 through 2.4 history remains readable in place. Saving a new technical finding or session comment can advance 2.2 to 2.3. A [supplement](../scripts/experiments.md#record-later-runtime-evidence) needs at least 2.4.
 
-Version 0.8.0 creates new workspaces with workflow 2.5. Existing workspaces keep their format until you save the first [finding revision](../scripts/README.md#finding-revisions), including a link between historical records. Releases through v0.7.0 cannot read 2.5. Keep the newer core and never downgrade the version field by hand. Updating leaves historical observations separate until you link them.
+Version 0.8.0 creates new workspaces with workflow 2.5. Existing workspaces keep their format until you save the first [finding revision](../scripts/findings.md#finding-revisions), including a link between historical records. Releases through v0.7.0 cannot read 2.5. Keep the newer core and never downgrade the version field by hand. Updating leaves historical observations separate until you link them.
 
-Version 0.7.0 preserves existing review history. For a new PR draft, use the [first report](../scripts/README.md#first-report) from `finding` or run `assess-comment` on the evidence without a draft. Run [`brief`](../scripts/README.md#before-writing) before composing a PR comment, issue or reply. An unsent issue or reply prepared under an earlier release needs a brief, fresh preparation and approval. If an earlier send is uncertain, check its status before taking any further action.
+Version 0.7.0 preserves existing review history. For a new PR draft, use the [first report](../scripts/findings.md#first-report) from `finding` or run `assess-comment` on the evidence without a draft. Run [`brief`](../scripts/drafts.md#before-writing) before composing a PR comment, issue or reply. An unsent issue or reply prepared under an earlier release needs a brief, fresh preparation and approval. If an earlier send is uncertain, check its status before taking any further action.
 
-Version 0.6.0 adds a [pre-spend value assessment](../scripts/README.md#pre-spend-review-value). Existing history needs no rewrite. Review shortlist items and new authorizations need `review_value`; before a future attempt, including one in an existing session, read `value-context` and register a current `assess-value` judgment. Missing or stale assessments block spending without consuming an attempt.
+Version 0.6.0 adds a [pre-spend value assessment](../scripts/arc9.md#pre-spend-review-value). Existing history needs no rewrite. Review shortlist items and new authorizations need `review_value`; before a future attempt, including one in an existing session, read `value-context` and register a current `assess-value` judgment. Missing or stale assessments block spending without consuming an attempt.
 
 During an update, older `confirmed` follow-up labels can trigger a [backed-up registry conversion](architecture.md#updates-and-recovery). Check the recorded next actor and technical result if validation reports a conflict. Preserve the original until you can resolve it from the evidence.
 
-Refresh your [private commitments list](../scripts/README.md#plan-the-next-step-offline) before selecting a PR. If you have no list, screening and review startup still work with a warning. Planning requires the list.
+Refresh your [private commitments list](../scripts/planning.md#plan-the-next-step-offline) before selecting a PR. If you have no list, screening and review startup still work with a warning. Planning requires the list.
 
 1. Use `check-update` from the active core. Proceed only for `available`. Read the release notes from the installed repository, explain important changes, compatibility and any migration. Never update arc9 as a side effect.
 2. Follow the same tag and commit checks as for installation. Put the candidate beside the current version under the same core home. Leave the old folder intact.

@@ -6,6 +6,12 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.13.0 · Read guidance by task
+
+The [task table](../AGENTS.md#load-by-task) directs Codex to the sections needed for the current action. Read the shared rules once and reuse unchanged sections. The [command index](../scripts/README.md#command-index) keeps previous bookmarks working and links to 11 focused guides.
+
+The [update from v0.12.0](setup.md#user-requested-update) keeps the same commands, private strategy format and registry. No migration or new dependency is required. [Guide tests](../tests/test_guides.py) check links, examples and shared review inputs.
+
 ## v0.12.0 · Separate review decisions from registry writes
 
 The [review core](architecture.md#state-and-execution) separates planning, execution, evidence, comments and registry reads. ReviewStore remains the sole writer during reviews. Read-only tools can inspect history without loading the writer or the arc9 runner.

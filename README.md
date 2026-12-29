@@ -30,22 +30,22 @@ Before taking on another review, ask Codex in your private workspace.
 
 > What do I owe people across projects? Check my existing reviews and these issue links. What should I follow up on first, and what can wait?
 
-Suppose you’re waiting for replies on two PRs you reviewed and one you submitted to the same project. Add your own PR to the [private commitments list](scripts/README.md#plan-the-next-step-offline). In [v0.2.1](docs/setup.md#user-requested-update), planning, screening and starting a review all count three. That pauses automatic selection in this project. A direct PR link gets a warning at the limit.
+Suppose you’re waiting for replies on two PRs you reviewed and one you submitted to the same project. Add your own PR to the [private commitments list](scripts/planning.md#plan-the-next-step-offline). In [v0.2.1](docs/setup.md#user-requested-update), planning, screening and starting a review all count three. That pauses automatic selection in this project. A direct PR link gets a warning at the limit.
 
 Refresh the list with Codex before planning. The offline `plan` command can suggest a smaller check or flag a follow-up without contacting GitHub or calling a model. Archived comments remain visible for context and take no waiting slots. Without a list, screening and startup use only the review ledger and warn you about the missing context.
 
-Ask for the next contribution and Codex will explore both issues you could fix and PRs you could review. It [ranks each group separately](scripts/README.md#compare-a-shortlist) and explains the tradeoff between the finalists. Specify an activity to narrow the search. For a proposed contribution, it checks how often outside contributors hear back. For a review, it checks how often the PR author replies to feedback. You can start without personal history or custom preferences. Fetching a missing sample uses GitHub CLI and spends no arc9 calls.
+Ask for the next contribution and Codex will explore both issues you could fix and PRs you could review. It [ranks each group separately](scripts/ranking.md#compare-a-shortlist) and explains the tradeoff between the finalists. Specify an activity to narrow the search. For a proposed contribution, it checks how often outside contributors hear back. For a review, it checks how often the PR author replies to feedback. You can start without personal history or custom preferences. Fetching a missing sample uses GitHub CLI and spends no arc9 calls.
 
 ## What Can I Ask?
 
 | You say | What happens |
 | --- | --- |
 | “Find a PR worth reviewing.” | Codex explains the first suitable candidate and asks before starting. |
-| “Have we reviewed this PR already?” | [Check the ledger before opening the diff](scripts/README.md#before-reading-diffs). Compare revisions and discussion to see what needs another look. |
+| “Have we reviewed this PR already?” | [Check the ledger before opening the diff](scripts/discovery.md#before-reading-diffs). Compare revisions and discussion to see what needs another look. |
 | “I use this project every day. Can I help review a PR with AI?” | Share the project link. Codex checks the rules for private AI-assisted review and public comments separately before suggesting a PR. |
 | “Review this PR.” | Supply a link. Codex checks the project rules, prior discussion and review cost. |
 | “Show me the smallest example that fails.” | Compare the same input before and after the change and explain the expected result. |
-| “Is this another problem or better evidence for the same one?” | Codex compares the cause and the fix. [Linked revisions](scripts/README.md#finding-revisions) count once and keep each version of the evidence. |
+| “Is this another problem or better evidence for the same one?” | Codex compares the cause and the fix. [Linked revisions](scripts/findings.md#finding-revisions) count once and keep each version of the evidence. |
 | “What would prove this finding wrong?” | Codex looks for a missing assumption, a counterexample or a test that could rule it out. |
 | “Keep this finding private.” | Save the evidence in your workspace without drafting or posting a comment. |
 | “I posted it myself. Close the review.” | Codex verifies your message on GitHub and archives the review once no work remains. |
@@ -60,9 +60,9 @@ Choose one PR → Approve scope and cost → Independent review → Verify the e
                                                                └─ Review a draft → Approve or decline
 ```
 
-The tools pin the two revisions, count attempts and check that a reproduction matches the report. In its [first report](scripts/README.md#first-report), Codex explains who can encounter the problem, what the PR changed or promised, and whether sharing the evidence would help. Before drafting, it identifies the reader, the decision and the next step. You decide whether to post.
+The tools pin the two revisions, count attempts and check that a reproduction matches the report. In its [first report](scripts/findings.md#first-report), Codex explains who can encounter the problem, what the PR changed or promised, and whether sharing the evidence would help. Before drafting, it identifies the reader, the decision and the next step. You decide whether to post.
 
-A finding can stay private even after you confirm it. You can [combine several findings in one comment](scripts/README.md#findings-and-comments) on the same PR. Codex reruns each example separately. You approve the exact message and destination once. Changing any included finding requires fresh approval. If delivery is uncertain, it checks GitHub before any further action.
+A finding can stay private even after you confirm it. You can [combine several findings in one comment](scripts/findings.md#findings-and-comments) on the same PR. Codex reruns each example separately. You approve the exact message and destination once. Changing any included finding requires fresh approval. If delivery is uncertain, it checks GitHub before any further action.
 
 ## Responsible Reviewing
 

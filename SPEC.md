@@ -4,13 +4,13 @@
 <a name="release-acceptance"></a>
 <a name="release-materials"></a>
 
-**v0.12.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
+**v0.13.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
 
 ## Scope
 
-Quota Karma helps an external contributor plan work and review **one open-source PR at a time** with Codex and arc9. If no finding merits a message, finish privately. Supported requests include discovery, a named repository or PR, checking replies and assessing a separate issue uncovered during review.
+Quota Karma helps an external contributor plan work and review **one open-source PR at a time** with Codex and arc9. If no finding merits a message, finish privately. Supported requests include discovery of issue-backed submissions and reviews, a named repository or PR, checking replies and assessing a separate issue uncovered during review.
 
-Excluded: maintainer mode, batch reviews, unattended posting, independent default-branch bug hunting, private security case management, automated security reports, fix PRs, issue claiming, translation campaigns and feature proposals. Documentation and test PRs are eligible.
+Excluded: maintainer mode, batch reviews, unattended posting, independent default-branch bug hunting, private security case management, automated security reports, implementing or posting fix PRs, issue claiming, translation campaigns and feature proposals. Documentation and test PRs are eligible.
 
 ### First use
 
@@ -25,24 +25,24 @@ Excluded: maintainer mode, batch reviews, unattended posting, independent defaul
 
 ## Contribution Planning
 
-The optional offline [planner](scripts/README.md#plan-the-next-step-offline) lists cross-project obligations and assesses one candidate without changing the registry or commitments. Check [project evidence](#reusing-project-evidence) before assessing a new candidate. Planning, screening and review startup use the same private registry and available external commitments, including issues and authored PRs. A plan authorizes neither spending nor posting.
+The optional offline [planner](scripts/planning.md#plan-the-next-step-offline) lists cross-project obligations and assesses one candidate without changing the registry or commitments. Check [project evidence](#reusing-project-evidence) before assessing a new candidate. Planning, screening and review startup use the same private registry and available external commitments, including issues and authored PRs. A plan authorizes neither spending nor posting.
 
-[Compact output](scripts/README.md#compact-results) retains the full result privately. Decisions and comparisons use the complete data. Retrieve the relevant text before relying on a summary. A saved result cannot replace a required fresh check.
+[Compact output](scripts/discovery.md#compact-results) retains the full result privately. Decisions and comparisons use the complete data. Retrieve the relevant text before relying on a summary. A saved result cannot replace a required fresh check.
 
 - Prioritize owed work and follow-ups specifically requested on prior contributions. Check capacity first. An invitation covers only the recorded task.
 - Defer new work if capacity or project pressure is unknown or unfavorable. Can the contributor reply, revise and retest if several projects respond together? Tight capacity pauses new commitments across projects. Accumulating requests in one project pause unsolicited work there.
 - Consider recent contact, unanswered work and outstanding decisions across contribution types. Check prior contact on the same item. Pending issues and archived comments inform pressure but occupy no waiting PR slots.
 - A recommendation explains the project, change, behavior to verify and decision at stake. Compare impact and benefit with the cost of the simplest useful check, including setup and missing evidence. Ask for missing inputs. Apply the [complexity budget](PRINCIPLES.md) before requesting quota. Narrow or stop if the work costs more than it helps. Minor impact or insufficient evidence for extra cost limits the proposal to a check.
 
-A configured [contact cooldown](scripts/README.md#optional-contact-cooldown) applies across repositories to new approaches to the same GitHub login. Check it during selection and again before sending. Direct selection and positive cooperation cannot override it. Keep follow-ups and invitations scoped to the verified thread. Private reviews do not start a clock.
+A configured [contact cooldown](scripts/contacts.md#optional-contact-cooldown) applies across repositories to new approaches to the same GitHub login. Check it during selection and again before sending. Direct selection and positive cooperation cannot override it. Keep follow-ups and invitations scoped to the verified thread. Private reviews do not start a clock.
 
 ## Picking a PR
 
-Before opening a patch, file contents or a review-value assessment, [check the candidate against prior work](scripts/README.md#before-reading-diffs). Compare the exact PR, both revisions and the latest discussion, including related PRs. Reuse checked evidence. Inspect only new or changed sources and the conclusions they affect. A missing comparison requires the missing evidence. A repeat never starts another review or creates a follow-up obligation by itself.
+Before opening a patch, file contents or a review-value assessment, [check the candidate against prior work](scripts/discovery.md#before-reading-diffs). Compare the exact PR, both revisions and the latest discussion, including related PRs. Reuse checked evidence. Inspect only new or changed sources and the conclusions they affect. A missing comparison requires the missing evidence. A repeat never starts another review or creates a follow-up obligation by itself.
 
 ### AI workflow compatibility
 
-Before recommending **any new issue or PR**, compare official rules for review, testing, authorship, posting and replies with the contributor's actual workflow. Check project and directory guidance, templates and applicable organization rules. Record the source and the decisive requirement. A missing check defers selection. Verified silence can qualify under the existing policy rules.
+Before recommending **any new issue or PR**, compare official rules for review, testing, authorship, posting and replies with the contributor's actual workflow. Check project and directory guidance, templates and applicable organization rules. Record the source and the decisive requirement. A missing check defers selection. Verified silence can qualify. Assess permission for the actual activity, including submission for issue-backed proposals, regardless of search mode. See [candidate fields](scripts/planning.md#candidate-policy).
 
 | Assessment | Decision |
 | --- | --- |
@@ -80,11 +80,11 @@ For an unspecified contribution activity, explore both issue-backed submissions 
 
 For [general discovery](strategies/default.md) without a domain preference, compare a varied shortlist against recent reviews before selecting a PR. An explicit request for no domain preference overrides saved domain priorities for that search. Keep exclusions and workload limits. No minimum stars, adoption or external use.
 
-[Candidate batches](scripts/README.md#browse-candidates-in-batches) control how much the agent reads at once. Preserve all candidate records and their order. Batch size never limits search breadth, candidate count or comparisons across the list.
+[Candidate batches](scripts/discovery.md#browse-candidates-in-batches) control how much the agent reads at once. Preserve all candidate records and their order. Batch size never limits search breadth, candidate count or comparisons across the list.
 
 Judge human engagement from comparable external submissions, including unanswered ones. Stars, activity elsewhere and bot comments cannot identify the next reviewer. Credit only demonstrated automation savings and account for human ownership after merge.
 
-Keep a reply, a reproduction and [adoption](docs/statistics.md#counting-rules) distinct. Credit a repository at most once per PR and activity for demonstrated adoption. Count only the request itself as invited work. Its priority never transfers to a new candidate. The private strategy decides whether cooperation affects ranking.
+Apply the [counting rules](docs/statistics.md#counting-rules) and [scope of invitations](#contribution-planning). The private strategy decides whether cooperation affects ranking.
 
 When no candidate qualifies, explain why and stop. Users may adjust languages, domains, inclusions, exclusions, stars, size, change type, tooling, candidate count and ordering. Ship [general](strategies/default.md) and [opt-in high-leverage](strategies/high-leverage.md) discovery. Neither strategy uses P1/P2 labels or a risk matrix.
 
@@ -125,7 +125,7 @@ An authorized second perspective requires a distinct unresolved question that co
 
 Authorization and isolation rules apply to every run. Carry out tests the user explicitly requested and required pre-publication checks without the three-question assessment.
 
-For all other experiments at any review stage, use [assess-run](scripts/README.md#assess-an-isolated-run) for each claim before proposing or starting the experiment. Apply the following assessment even when arc9 suggests the test.
+For all other experiments at any review stage, use [assess-run](scripts/experiments.md#assess-an-isolated-run) for each claim before proposing or starting the experiment. Apply the following assessment even when arc9 suggests the test.
 
 Name two observable outcomes. Which would support a useful comment, and which would make you withhold it? If both lead to the same decision, skip the run. If a comment already looks warranted, include the possibility that a control disproves it.
 
@@ -151,9 +151,9 @@ Separate urgency from the value of investigating and of speaking. Repetition and
 
 Reassess decisions affected by the change. Preserve evidence with its original date and revision. All publication checks still apply.
 
-One technical problem can have [several versions of evidence](scripts/README.md#finding-revisions). Before adding another observation on the PR, identify the version it replaces or explain the independent problem. Use the trigger, cause and corrective action to make this judgment. Shared wording, source or comment alone cannot establish identity. Report the current count and identify any newly discovered problem and its source. Keep prior evidence and approvals attached to the exact versions they covered.
+One technical problem can have [several versions of evidence](scripts/findings.md#finding-revisions). Before adding another observation on the PR, identify the version it replaces or explain the independent problem. Use the trigger, cause and corrective action to make this judgment. Shared wording, source or comment alone cannot establish identity. Report the current count and identify any newly discovered problem and its source. Keep prior evidence and approvals attached to the exact versions they covered.
 
-Carry [verified selection facts](scripts/README.md#selection-evidence) into planning only while their sources hold. At review startup compare both PR revisions, the complete change inventory, discussion and related PRs with the checked selection. Resolve differences before opening a session. New evidence can qualify or overturn an earlier fact even when its cited text is unchanged. Selection facts never satisfy review obligations, replace current eligibility or workload checks, or grant consent.
+Carry [verified selection facts](scripts/discovery.md#selection-evidence) into planning only while their sources hold. At review startup compare both PR revisions, the complete change inventory, discussion and related PRs with the checked selection. Resolve differences before opening a session. New evidence can qualify or overturn an earlier fact even when its cited text is unchanged. Selection facts never satisfy review obligations, replace current eligibility or workload checks, or grant consent.
 
 | Change | Consequence |
 | --- | --- |
@@ -166,7 +166,7 @@ Carry [verified selection facts](scripts/README.md#selection-evidence) into plan
 
 Before each use, identify the current sources and scope for the target project, activity, contributor workflow and affected paths, including both sides of renames. Check for new or superseding guidance, organization rules, templates and directory overrides. A previous list cannot establish that rules are still absent.
 
-Use [project-evidence](scripts/README.md#project-evidence) to compare each contribution rule, AI requirement, build instruction or background fact with its current official source. Keep one private note per source and scope. Reuse it only when the source identity, content version and applicability still match. Check only new, changed or unverified items and reconsider conclusions that depend on them. If a source disappears, establish what replaced it or whether it stopped applying. An inaccessible source leaves its requirements unresolved.
+Use [project-evidence](scripts/planning.md#project-evidence) to compare each contribution rule, AI requirement, build instruction or background fact with its current official source. Keep one private note per source and scope. Reuse it only when the source identity, content version and applicability still match. Check only new, changed or unverified items and reconsider conclusions that depend on them. If a source disappears, establish what replaced it or whether it stopped applying. An inaccessible source leaves its requirements unresolved.
 
 Always check current PR revisions, author eligibility, discussion, human reviews and workload separately. Decide compatibility for this candidate from all applicable evidence. A note never supplies that decision, consent, a test result or permission to publish.
 
@@ -185,13 +185,13 @@ Check the actual wording against that plan. Speak for the contributor. Avoid tha
 
 ### Approve and verify delivery
 
-The [core](scripts/README.md#ai-disclosure) adds one visible AI disclosure as the final paragraph before approval. Use the recorded evidence to distinguish static review, tested review and tested issue analysis. Disclose a tool or model only where the project requires it. Use connectors only for reads. Only the core may send through GitHub CLI, using the exact approved content. Reject a missing, duplicate, misplaced or mismatched disclosure before sending, and compare the delivered text with the approval. Never edit a published message to normalize old disclosures without separate permission.
+The [core](scripts/drafts.md#ai-disclosure) adds one visible AI disclosure as the final paragraph before approval. Use the recorded evidence to distinguish static review, tested review and tested issue analysis. Disclose a tool or model only where the project requires it. GitHub connectors are read-only. Only the core may send through GitHub CLI, using the exact approved content. Never switch to a connector, browser, raw shell command or custom script after a failed check or permission error. Reject a missing, duplicate, misplaced or mismatched disclosure before sending, and compare the delivered text with the approval. Never edit a published message to normalize old disclosures without separate permission.
 
 The reviewer checks meaning, usefulness, disclosure and wording. They must be able to explain the claim, evidence and limits and answer questions about them. Each exact message and destination needs explicit approval bound to all included findings, evidence, revisions and relevant discussion. A separate issue needs its own approval.
 
 Any change to the approved artifact, including text, findings, replay results or discussion snapshot, requires fresh approval. Keep raw replay evidence. For PRs and issues, ignore only the elapsed seconds in a recognized JUnit 4 summary when comparing runs. All other output and typed results must still match. Reassess other context changes and renew consent if it no longer applies. Stop on duplicates or resolution.
 
-Record the attempt before sending. Verify account, text and permanent link. Uncertain delivery survives interruption and stopping. Reconcile before further posting. A timeout never justifies resending. For a reviewer-posted message, verify delivery and record it once with the findings covered. Respect the reviewer's follow-up decision without inferring author action.
+Record the attempt before sending. Verify account, text and permanent link. Uncertain delivery survives interruption and stopping. Reconcile before further posting. A timeout never justifies resending. Follow [delivery recovery](scripts/delivery.md#delivery-recovery). For a reviewer-posted message, verify delivery and record it once with the findings covered. Respect the reviewer's follow-up decision without inferring author action.
 
 ### Close the review
 
