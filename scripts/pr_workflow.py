@@ -14,13 +14,14 @@ import contact_limits
 import disclosure
 import issue_publication
 import planning
+import review_value
 import project_evidence
 import selection_handoff
 from finding_evidence import required_text
 from github_pr import PullRequest
 import publication
 from review_materials import issue_materials
-from review_session import ReviewStore, normalize_pr_url
+from review_session import ReviewStore, normalize_pr_url, digest
 from selection import Preferences, require_eligible, require_policy, screen
 from workspace import Workspace
 
@@ -64,7 +65,9 @@ def handoff(store, args, url):
     if not managed and store.workspace.read_json(args.settings) != settings:
         raise ValueError("Missing authorization or changed arc9 settings. Ask again.")
     timeout = args.timeout_seconds if managed else None
-    receipt, payload = store.reserve_call(url, args.slice, args.bundle, settings, timeout_seconds=timeout)
+    snapshot = digest(PullRequest(url).snapshot())
+    receipt, payload = store.reserve_call(url, args.slice, args.bundle, settings, timeout_seconds=timeout,
+                                          value_snapshot=snapshot)
     if not managed:
         return receipt
     try:
@@ -102,6 +105,7 @@ def start(pr, store, args):
         return selection
     checked_settings(args.arc9, grant)
     plan = ws.read_json(args.plan)
+    review_value.require(grant.get("review_value"), pr.url, meta["base"]["sha"], meta["head"]["sha"])
     if comparison is None:
         files = pr.changed_files(meta)
     session = store.start(pr.url, selection["base"], selection["head"], files,
@@ -160,6 +164,14 @@ def run(args):
     url = normalize_pr_url(args.pr)
     if action == "assess-run":
         return planning.assess_run(url, ws.read_json(args.assessment))
+    if action == "assess-value":
+        pr = PullRequest(url)
+        record = ws.read_json(args.assessment)
+        return store.assess_value(url, record, digest(pr.snapshot()))
+    if action == "value-context":
+        snapshot = PullRequest(url).snapshot()
+        return {**store.value_context(url), "snapshot": digest(snapshot), "evidence": snapshot,
+                "prior_calls": store.active(url).get("calls", [])}
     if action == "screen-out":
         return store.screen_out(url, reason=args.reason, stage=args.stage, reviewed_at=args.reviewed_at)
     if action == "discussion":
@@ -292,6 +304,8 @@ def parser():
                       help="NAME TEXT SOURCE [SOURCE ...] for one checked fact. Repeatable.")
     note.add_argument("--drop", action="append", metavar="NAME", help="Omit a fact from the new record.")
     step("selection-check", "selection")
+    step("assess-value", "assessment")
+    step("value-context")
     begin = step("session-start", "plan", "authorization")
     begin.add_argument("--selection", metavar="ID", help="Private selection evidence to compare before starting.")
     selection(begin)

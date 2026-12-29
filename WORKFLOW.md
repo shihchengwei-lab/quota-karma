@@ -14,6 +14,8 @@ For every run, confirm authorization, check disk space, warn about significant d
 
 ## 1. Choose and agree
 
+Apply [marginal review value](SPEC.md#marginal-review-value) before recommending a review. Keep an explicit unresolved question and cost justification; stop if no candidate clears the gate. Before each arc9 attempt, use [the value assessment](scripts/README.md#pre-spend-review-value) against current discussion and prior answers.
+
 Check [project evidence](SPEC.md#reusing-project-evidence) and apply [AI workflow compatibility](SPEC.md#ai-workflow-compatibility) before recommending a candidate or requesting model quota. Use the [same candidate assessment](scripts/README.md#candidate-policy) at planning, screening and startup while its evidence holds. Skip candidates that require additional personal work in automatic discovery, even if private AI review is permitted. Continue with the next candidate.
 
 1. Apply [planning](SPEC.md#contribution-planning). If the contributor uses a commitments list, refresh it and [plan offline](scripts/README.md#plan-the-next-step-offline) before discovery and again for the candidate. Resolve missing or stale context with the contributor, including external work when only the registry is available.

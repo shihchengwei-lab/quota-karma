@@ -4,7 +4,7 @@
 <a name="release-acceptance"></a>
 <a name="release-materials"></a>
 
-**v0.5.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
+**v0.6.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
 
 ## Scope
 
@@ -50,7 +50,17 @@ Before recommending **any new issue or PR**, compare official rules for review, 
 
 For a PR the contributor explicitly names, explain any extra duties and get their agreement before starting a conditional review. Never switch to direct selection to rescue an automatic recommendation. A directly requested private review can keep public drafting blocked. Keep existing follow-ups separate and recheck policy before acting. Selection never authorizes publication.
 
-Only open, unmerged, non-draft PRs with GitHub author association `CONTRIBUTOR`, `COLLABORATOR`, `MEMBER` or `OWNER` qualify, even by direct URL. The [fixed rules](#rules-no-strategy-can-override) and [capacity limits](#contribution-planning) always apply. A checkable behavior is enough. No suspected defect, severity prediction or widespread impact is required.
+Only open, unmerged, non-draft PRs with GitHub author association `CONTRIBUTOR`, `COLLABORATOR`, `MEMBER` or `OWNER` qualify, even by direct URL. The [fixed rules](#rules-no-strategy-can-override) and [capacity limits](#contribution-planning) always apply. No suspected defect, severity prediction or widespread impact is required.
+
+### Marginal review value
+
+Before recommending a review or spending arc9, inspect the existing diff, tests and discussion. Record what they already establish, the remaining question, whose decision the answer improves, the smallest useful check and its cost. Assess our additional evidence, not the importance of the PR. A bounded independent confirmation can qualify without a suspected bug. Test-only changes are neither excluded nor automatically worthwhile.
+
+Missing evidence defers the candidate. An answered question or insufficient benefit for the cost stops it. Compare only qualifying candidates; an otherwise empty shortlist never lowers this threshold. Widen discovery within the agreed scope or stop. Keep personal priorities in the private strategy.
+
+The core checks the structured assessment at shortlist and startup, then binds the pre-spend assessment to the PR revisions, current discussion and local review evidence. Reassess after previous attempts or changed answers, even with unchanged code. Both managed dispatch and reservation enforce this before charging an attempt. Direct selection and renewed quota approval do not waive the gate. Completed historical records remain readable.
+
+The agent judges the evidence; field validation cannot prove that a question is important or unresolved. Track useful decision evidence and cost. Silence is an outcome, not a target: never manufacture feedback to lower silence or reject a worthwhile review solely because it later found no defect.
 
 ### Defaults and overrides
 

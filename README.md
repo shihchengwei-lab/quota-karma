@@ -10,6 +10,8 @@ If you have spare tokens, use them to check a change in an open-source project y
 
 You don’t have to use up your quota or leave a comment. Sometimes the most useful outcome is finding out you were wrong before anyone else has to investigate.
 
+Before spending on a review, identify what the existing tests and discussion leave unanswered, whose decision the answer would help, and whether the check is worth its cost. Quota Karma [checks this assessment before each arc9 attempt](SPEC.md#marginal-review-value). If no candidate adds enough value, stop. The agent must judge the evidence; the program checks completeness and freshness.
+
 In [shihchengwei-lab's earlier workflow](docs/statistics.md), 199 of 284 PRs (70.1%) received no public comment from the reviewer. Of the 85 that did, 64 (75.3%) had a technical finding confirmed by a fixed-version reproduction, a maintainer response or a corresponding change. These December 13, 2026 records predate Quota Karma.
 
 ## Quick Start

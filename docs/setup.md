@@ -70,7 +70,9 @@ A release lookup is due seven days after installation, activation or the most re
 
 ### User-requested update
 
-Back up the workspace before upgrading. Versions 0.4.0 and 0.5.0 read workflow 2.2 and 2.3 history in place. Saving a new technical finding or session comment can advance 2.2 to 2.3. The first [supplement](../scripts/README.md#record-later-runtime-evidence) advances an older registry to 2.4. New workspaces start at 2.4. Earlier releases cannot open 2.4 registries. Keep the newer core and never downgrade the version field by hand.
+Back up the workspace before upgrading. Versions 0.4.0 through 0.6.0 read workflow 2.2 and 2.3 history in place. Saving a new technical finding or session comment can advance 2.2 to 2.3. The first [supplement](../scripts/README.md#record-later-runtime-evidence) advances an older registry to 2.4. New workspaces start at 2.4. Earlier releases cannot open 2.4 registries. Keep the newer core and never downgrade the version field by hand.
+
+Version 0.6.0 adds a [pre-spend value assessment](../scripts/README.md#pre-spend-review-value). Existing history needs no rewrite. Review shortlist items and new authorizations need `review_value`; before a future attempt, including one in an existing session, read `value-context` and register a current `assess-value` judgment. Missing or stale assessments block spending without consuming an attempt.
 
 Refresh your [private commitments list](../scripts/README.md#plan-the-next-step-offline) before selecting a PR. If you have no list, screening and review startup still work with a warning. Planning requires the list.
 

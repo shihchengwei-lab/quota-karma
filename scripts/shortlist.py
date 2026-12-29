@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import contact_limits
+import review_value
 from adoption import DEFAULT, compare
 from planning import plan
 from response_sample import sample
@@ -59,6 +60,11 @@ def eligible(ws, cases, entries, mode, items, config, *, paired=False):
             if reason:
                 skipped.append([url, "defer", [reason]])
             else:
+                if mode == "review":
+                    value = review_value.assess(row.get("review_value"), url)
+                    if value["decision"] != "consider":
+                        skipped.append([url, value["decision"], [value["reason"]]])
+                        continue
                 passed.append(row)
     return passed, skipped
 

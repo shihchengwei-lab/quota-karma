@@ -6,6 +6,14 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.6.0 · Assess review value before spending
+
+Review selection and startup now require an assessment of the additional evidence the review would provide. Before each arc9 attempt, both dispatch paths check that the assessment matches current discussion and prior answers. An unanswered question alone does not justify its cost; an empty shortlist may end the search. These checks enforce recorded judgments, not their substantive truth.
+
+[Value tests](../tests/test_review_value.py), [shortlist tests](../tests/test_adoption.py) and [workflow tests](../tests/test_workflow.py) cover missing evidence, no worthwhile finalist, direct selection, changed discussion, reused assessments, new answers and renewed quotas. All 220 offline tests passed locally on Windows with Python 3.12. No model calls were used.
+
+This release also includes cross-repository contact cooldowns, separate submission/review comparisons and approved replies to existing issues. [Upgrade instructions](setup.md#user-requested-update) preserve compatible history. Existing sessions remain readable, but future arc9 attempts require the new value assessment. Older shortlist inputs without it defer review candidates.
+
 ## v0.5.0 · Comparing contribution opportunities
 
 [Shortlist tests](../tests/test_adoption.py) cover separate response windows for submissions and reviews, incomplete samples, private preferences, cache reuse and a first run without history. [Planning](../tests/test_planning.py) and [workflow](../tests/test_workflow.py) checks cover eligibility and delivery controls. No registry migration is required for the [shortlist tool](../scripts/README.md#compare-a-shortlist).

@@ -910,8 +910,23 @@ class ReviewStore:
         self.save()
         return {"remaining": grant["max_calls"] - len(session["calls"])}
 
+    def value_context(self, pr_url: str) -> dict:
+        session = self._active(pr_url)
+        evidence = {"calls": session.get("calls", []), "plan": session["plan_digest"],
+                    "results": [part.get("results", []) for part in session["slices"]]}
+        return {"calls_seen": len(evidence["calls"]), "answers": digest(evidence)}
+
+    def assess_value(self, pr_url: str, record: dict, snapshot: str) -> dict:
+        session = self._active(pr_url)
+        context = self.value_context(pr_url)
+        if record.get("snapshot") != snapshot or any(record.get(k) != v for k, v in context.items()):
+            raise ValueError("Review value must reference the discussion and answers actually assessed.")
+        session["review_value"] = deepcopy(record)
+        self.save()
+        return deepcopy(session["review_value"])
+
     def reserve_call(self, pr_url: str, slice_id: str, bundle_id: str, settings: dict,
-                     *, timeout_seconds: int | None = None) -> tuple[dict, bytes]:
+                     *, timeout_seconds: int | None = None, value_snapshot: str | None = None) -> tuple[dict, bytes]:
         """Commit one attempt and return the exact checked bytes, never a path to reread."""
         session = self._active(pr_url)
         grant = session.get("authorization")
@@ -923,6 +938,12 @@ class ReviewStore:
         export = next((i for i in current["exports"] if i["id"] == bundle_id), None)
         if not export or _export_view(current, export)["state"]["kind"] != "issued":
             raise ValueError("An issued bundle is required.")
+        import review_value
+        value = session.get("review_value", {})
+        review_value.require(value, pr_url, session["base"], session["head"])
+        if (not value_snapshot or value.get("snapshot") != value_snapshot
+                or any(value.get(k) != v for k, v in self.value_context(pr_url).items())):
+            raise ValueError("Reassess review value after changed discussion or a previous arc9 attempt.")
         path = self.workspace.material(export["output"])
         payload = path.read_bytes()
         if hashlib.sha256(payload).hexdigest() != export["state"]["output_sha256"]:
@@ -934,6 +955,7 @@ class ReviewStore:
                 or materials_sha256(packet["materials"]) != export["materials_sha256"]):
             raise ValueError("The issued request or materials are incomplete.")
         item = {"index": len(session["calls"]) + 1, "bundle_id": bundle_id, "grant": digest(grant),
+                "review_value": deepcopy(value),
                 "at": datetime.now(timezone.utc).isoformat()}
         if timeout_seconds is not None:
             validate_timeout(timeout_seconds)

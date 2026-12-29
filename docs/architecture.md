@@ -6,6 +6,8 @@ An update should replace shared tools without replacing a user's preferences or 
 
 ## Ownership of files
 
+`review_value.py` owns the marginal review value decision used by shortlist and startup. `ReviewStore` owns the accepted pre-spend assessment and copies it into each attempt receipt. Assessment registration compares caller-supplied evidence references with current discussion and local answers; it never stamps a new version onto an old judgment. The shared reservation path rechecks these references before either managed dispatch or manual handoff. Historical sessions need no migration to remain readable; a future attempt needs a current assessment. The agent remains responsible for the substantive evidence judgment.
+
 | Location | Contents | Who changes them |
 | --- | --- | --- |
 | Public core | English instructions, workflows, templates, default and high-leverage strategies, Python tools, tests, synthetic fixtures, docs and artwork | The project through development or an installed release |

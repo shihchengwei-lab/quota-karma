@@ -17,6 +17,7 @@ from github_pr import PullRequest  # noqa: E402
 import pr_workflow as cli  # noqa: E402
 from review_cases import check_views, initialize, statistics  # noqa: E402
 from review_session import ReviewStore, digest, load_registry, validate_registry  # noqa: E402
+from value_fixture import value
 
 PR = "https://github.com/example/project/pull/4"
 HEAD, BASE = "1" * 40, "2" * 40
@@ -61,6 +62,7 @@ class WorkflowTest(unittest.TestCase):
         self.replay = stack.enter_context(patch("check_review_report.verify", return_value={"verified": True}))
         self.grant = {"pr": PR, "base": BASE, "head": HEAD, "scope": "record counts",
                       "policy": POLICY, "user_event": "review consent", "arc9": MODEL, "max_calls": 1}
+        self.grant["review_value"] = value(PR, BASE, HEAD)
         categories = ["success", "error", "stale_state", "alternate_key_or_variant", "ordering"]
         boundaries = {c: {"decision": "required", "basis": "Verify " + c} for c in categories}
         self.ws.create_json("plan.json", {"slices": [
@@ -106,6 +108,13 @@ class WorkflowTest(unittest.TestCase):
     def start(self, *flags):
         self.ws.create_json("grant.json", self.grant)
         self.call("session-start", "--plan", "plan.json", "--authorization", "grant.json", *flags)
+        self.assess_value()
+
+    def assess_value(self):
+        context = self.call("value-context")
+        record = dict(self.grant["review_value"], **{k: context[k] for k in ("snapshot", "answers", "calls_seen")})
+        self.ws.path("value.json").write_text(json.dumps(record), encoding="utf-8")
+        return self.call("assess-value", "--assessment", "value.json")
 
     def test_project_load_is_rechecked_before_start(self):
         self.ws.create_json("grant.json", self.grant)
@@ -219,6 +228,49 @@ class WorkflowTest(unittest.TestCase):
 
     def reserve(self):
         return self.call("reserve-call", *self.bundle, "--settings", "settings-arc9.json")
+
+    def test_value_missing_at_start_cannot_be_bypassed_by_direct_selection(self):
+        del self.grant["review_value"]
+        before = self.ws.registry.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Review value"):
+            self.start("--direct")
+        self.assertEqual(before, self.ws.registry.read_bytes())
+
+    def test_changed_discussion_blocks_both_paths_without_spending(self):
+        self.export()
+        old = self.ws.read_json("value.json")
+        self.snapshot["discussion"] = {"comment": "The requested check is now answered."}
+        with patch("arc9_bridge.review") as model:
+            for action, flags in (("arc9-run", ()), ("reserve-call", ("--settings", "settings-arc9.json"))):
+                with self.assertRaisesRegex(ValueError, "Reassess"):
+                    self.call(action, *self.bundle, *flags)
+            with self.assertRaisesRegex(ValueError, "actually assessed"):
+                self.call("assess-value", "--assessment", "value.json")
+            model.assert_not_called()
+        self.assertEqual([], ReviewStore(self.ws).active(PR)["calls"])
+        context = self.call("value-context")
+        old.update({k: context[k] for k in ("snapshot", "answers", "calls_seen")})
+        old.update(unresolved=False, basis="New author evidence answers the question.")
+        self.ws.path("value.json").write_text(json.dumps(old), encoding="utf-8")
+        self.call("assess-value", "--assessment", "value.json")
+        with self.assertRaisesRegex(ValueError, "New author evidence"):
+            self.reserve()
+        self.assertEqual([], ReviewStore(self.ws).active(PR)["calls"])
+
+    def test_answer_arrival_invalidates_assessment_without_new_commit(self):
+        self.grant["max_calls"] = 2
+        self.export()
+        store = ReviewStore(self.ws)
+        receipt, _ = store.reserve_call(PR, "count", self.issued["bundle_id"], MODEL,
+                                       timeout_seconds=900, value_snapshot=digest(self.snapshot))
+        self.assess_value()
+        old = self.ws.read_json("value.json")
+        ReviewStore(self.ws).record_answer(PR, receipt, self.ws.read_json("answer.json"))
+        with self.assertRaisesRegex(ValueError, "actually assessed"):
+            self.call("assess-value", "--assessment", "value.json")
+        with self.assertRaisesRegex(ValueError, "Reassess"):
+            self.call("arc9-run", *self.bundle)
+        self.assertEqual(1, len(ReviewStore(self.ws).active(PR)["calls"]))
 
     def ingest(self):
         return self.call("ingest", *self.bundle, "--result", "answer.json", "--settlements", "settled.json")
@@ -462,6 +514,9 @@ class WorkflowTest(unittest.TestCase):
             self.call("renew", "--authorization", "wrong.json")
         self.ws.create_json("renewed.json", dict(self.grant, max_calls=2, user_event="second decision"))
         self.assertEqual(1, self.call("renew", "--authorization", "renewed.json")["remaining"])
+        with self.assertRaisesRegex(ValueError, "Reassess"):
+            self.reserve()
+        self.assess_value()
         self.assertEqual(2, self.reserve()["index"])
         with self.assertRaisesRegex(ValueError, "limit"):
             self.reserve()
@@ -522,6 +577,7 @@ class WorkflowTest(unittest.TestCase):
             self.ingest()
         self.ws.create_json("more.json", dict(self.grant, user_event="one more", max_calls=2))
         self.call("renew", "--authorization", "more.json")
+        self.assess_value()
         with self.assertRaisesRegex(ValueError, "new user decision"):
             self.call("renew", "--authorization", "grant.json")
         with self.assertRaisesRegex(ValueError, "managed"):

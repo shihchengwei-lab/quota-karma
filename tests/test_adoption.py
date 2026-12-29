@@ -5,6 +5,7 @@ import sys
 import unittest
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from value_fixture import value
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from adoption import DEFAULT, compare, instant, partnership, responses
@@ -97,6 +98,8 @@ class AdoptionTests(unittest.TestCase):
                         simplest="compare two rows", cost="check", follow_up="bounded",
                         value="material", uptake="uncertain", basis="reproducer, no maintainer request")
             pools[mode] = dict(search="searched example/lib "+path, items=[item])
+            if mode == "review":
+                item["review_value"] = value(url, "a" * 40, "b" * 40)
         return ws, dict(viewer="me", pools=pools)
 
     @patch("shortlist.sample", return_value=({"nodes":[]}, 1))
@@ -221,11 +224,22 @@ class AdoptionTests(unittest.TestCase):
                         excluded=False, capacity="available", project="clear", impact="material",
                         cost="check", benefit="verify", simplest="check")
             batch = dict(viewer="me", mode="review", items=[item])
+            item["review_value"] = value(url, "a" * 40, "b" * 40)
             with patch("shortlist.eligible", return_value=([item], [])), patch.object(
                     ws, "read_json", side_effect=[{"cases":[dict(pr_url=ROOT+"pull/5",
                          lifecycle=dict(author_action="fixed"))]}, []]):
                 self.assertEqual(run(ws, batch, False)["order"][0]["partnership"], "positive")
             self.assertEqual(run(ws, batch, False)["order"][0]["partnership"], "new")
+
+    def test_no_worthwhile_finalist_stops_before_response_lookup(self):
+        ws, batch = self.paired()
+        batch["pools"]["submit"]["items"] = []
+        batch["pools"]["submit"]["empty_reason"] = "No unmet demand in the searched scope."
+        item = batch["pools"]["review"]["items"][0]
+        item["review_value"]["worth_cost"] = False
+        with patch("shortlist.sample", side_effect=AssertionError("No lookup needed")):
+            result = run(ws, batch, False)
+        self.assertIsNone(result["recommendation"])
 
     def test_new_user_both_modes_without_external_files(self):
         with TemporaryDirectory() as folder, patch("shortlist.sample", return_value=({"nodes":[]},0)):
@@ -241,6 +255,9 @@ class AdoptionTests(unittest.TestCase):
                     items.append(dict(candidate=url, author="other", kind=kind, policy=name,
                                       excluded=False, capacity="available", project="clear",
                                       impact="material", cost="check", benefit="test", simplest="check"))
+                if mode == "review":
+                    for item in items:
+                        item["review_value"] = value(item["candidate"], "a" * 40, "b" * 40)
                 result = run(ws, dict(viewer="me", mode=mode, items=items), False)
                 self.assertEqual([r["kind"] for r in result["order"]], ["tutorial", "performance"])
                 self.assertTrue(result["warnings"])

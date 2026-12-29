@@ -1,6 +1,7 @@
 """Exercise selection through review startup with a synthetic PR and private workspace."""
 
 from copy import deepcopy
+from value_fixture import value
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -43,7 +44,7 @@ class SelectionHandoffTests(unittest.TestCase):
         self.ws.create_json("policy.json", dict(pr=PR, policy=POLICY))
         self.ws.create_json("grant.json", dict(pr=PR, base=self.meta["base"]["sha"], head=self.meta["head"]["sha"],
                                                policy=POLICY, scope="counts", user_event="approved", arc9=MODEL,
-                                               max_calls=1))
+                                               max_calls=1, review_value=value(PR, self.meta["base"]["sha"], self.meta["head"]["sha"])))
         boundaries = {key: dict(decision="required", basis="Verify " + key) for key in BOUNDARIES}
         self.ws.create_json("plan.json", dict(slices=[dict(id="count", paths=["count.py"], boundaries=boundaries)]))
         screen = self.call("screen", PR, "--compact", "--policy", "policy.json")
