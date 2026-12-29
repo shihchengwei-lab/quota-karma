@@ -53,6 +53,9 @@ def check_workflow(url, assessment, direct, reasons, warnings):
     if fit == "incompatible":
         reasons.append("Project AI rules prohibit part of this workflow. Skip this candidate.")
         return
+    if field == "issue" and policy.get("submit") not in ("allowed", "silent"):
+        reasons.append("Check AI permission for submitting code.")
+        return
     private = direct and policy.get("comment") == "blocked"
     try:
         require_policy(policy, public=not private)

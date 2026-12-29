@@ -31,7 +31,7 @@ def settings(ws):
     return config
 
 
-def eligible(ws, cases, entries, mode, items, config, *, paired=False):
+def eligible(ws, cases, entries, mode, items, config):
     if mode not in ("review", "submit"):
         raise ValueError("Choose review or submit")
     passed, skipped, seen = [], [], set()
@@ -49,9 +49,6 @@ def eligible(ws, cases, entries, mode, items, config, *, paired=False):
             ("candidate", "capacity", "project", "impact", "cost", "benefit", "simplest", "extra")},
             direct=False)
         assessment = ws.read_json(row["policy"])
-        if paired and mode == "submit" and assessment.get("policy", {}).get("submit") not in ("allowed", "silent"):
-            skipped.append([url, "defer", ["Check AI permission for submitting code."]])
-            continue
         result = plan(cases, entries, args, assessment=assessment)
         if (result["decision"] != "consider" or args.impact != "material"
                 or args.cost not in ("check", "change", "ongoing")):
@@ -179,7 +176,7 @@ def run(ws, batch, fetch):
     viewer = batch["viewer"]
     groups = {}
     for activity, pool in pools.items():
-        passed, skipped = eligible(ws, cases, entries, activity, pool["items"], config, paired=paired)
+        passed, skipped = eligible(ws, cases, entries, activity, pool["items"], config)
         if activity == "review" and any(row["author"].lower() == viewer.lower() for row in passed):
             raise ValueError("Only compare reviews of other authors")
         groups[activity] = (passed, skipped)

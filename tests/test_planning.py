@@ -14,7 +14,7 @@ REPO = "https://github.com/example/project/"
 NEW = REPO + "issues/99"
 POLICY = dict(review="allowed", comment="allowed", compatibility="compatible",
               source="CONTRIBUTING.md", basis="AI assistance allowed throughout.")
-ASSESSMENT = dict(issue=NEW, policy=POLICY)
+ASSESSMENT = dict(issue=NEW, policy=dict(POLICY, submit="allowed"))
 
 
 class PlanningTests(unittest.TestCase):
@@ -38,12 +38,20 @@ class PlanningTests(unittest.TestCase):
             args.policy = Path("pr.json" if "/pull/" in args.candidate else "issue.json")
         return args
 
+    def test_issue_plan_requires_submission_evidence_for_new_work_only(self):
+        for policy in (POLICY, dict(POLICY, submit="blocked")):
+            assessment = dict(issue=NEW, policy=policy)
+            self.assertEqual(plan([], [], self.proposal(), assessment=assessment)["decision"], "defer")
+            request = dict(url=NEW, state="requested", task="Answer existing question")
+            self.assertEqual(plan([], [request], self.proposal(), assessment=assessment)["decision"], "follow_up")
+
     def test_new_work_needs_candidate_specific_compatibility(self):
         self.ws.create_json("commitments.json", [])
         for field, url in (("pr", REPO + "pull/99"), ("issue", NEW)):
             for fit in ("compatible", "conditional", "incompatible", None):
                 path = f"{field}-{fit}.json"
-                self.ws.create_json(path, {field: url, "policy": dict(POLICY, compatibility=fit)})
+                policy = ASSESSMENT["policy"] if field == "issue" else POLICY
+                self.ws.create_json(path, {field: url, "policy": dict(policy, compatibility=fit)})
                 result = run(self.proposal(candidate=url, policy=Path(path)))
                 self.assertEqual("consider" if fit == "compatible" else "defer", result["decision"])
             self.assertEqual("defer", run(self.proposal(candidate=url, policy=None))["decision"])

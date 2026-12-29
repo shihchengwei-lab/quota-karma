@@ -111,7 +111,9 @@ Create the ledger as a JSON array before enabling the rule. Seed it from verifie
 
 For “what next?” without an activity, gather both unclaimed issues with verified demand and open PRs from other authors. Omit `mode` or use `both`. The agent gathers the candidates. The command checks the supplied pools and compares them. A missing search or unavailable sample must be resolved before recommending. A completed search with no candidates requires an `empty_reason`.
 
-Each pool takes a `search` description with scope and evidence and an `items` array using the fields below. Add `policy.submit` (`allowed` or checked `silent`) to the issue assessment for code contributions. Check the entire workflow, including follow-up. Add these fields to each item for the final comparison.
+Each pool takes a `search` description with scope and evidence and an `items` array using the fields below. Add these fields to each item for the final comparison.
+
+The same policy check applies to `plan --candidate`, single-activity searches and both pools. For a new issue-backed submission, include `policy.submit` in the issue assessment. Use `allowed` for explicit permission or `silent` after checking the rules and finding no applicable restriction. Missing, unknown or blocked permission defers the proposal before response sampling. Reviewing someone else's PR does not require submission permission. Check the entire workflow, including follow-up.
 
 | Field | Strongest first |
 | --- | --- |

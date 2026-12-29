@@ -226,6 +226,37 @@ class AdoptionTests(unittest.TestCase):
         self.assertEqual(result["recommendation"], submit[0]["candidate"])
         self.assertEqual(sample.call_count, 2)
 
+    @patch("shortlist.sample", return_value=({"nodes": []}, 1))
+    def test_activity_eligibility_is_independent_of_search_mode(self, sample):
+        ws, batch = self.paired()
+        for activity in ("submit", "review"):
+            pool = batch["pools"][activity]
+            other = "review" if activity == "submit" else "submit"
+            empty = dict(search="other activity checked", items=[], empty_reason="no candidates")
+            paired = dict(viewer="me", pools={activity: pool, other: empty})
+            single = dict(viewer="me", mode=activity, items=pool["items"])
+            for permission in (None, "blocked", "unknown", "allowed", "silent"):
+                with self.subTest(activity=activity, permission=permission):
+                    record = ws.read_json(activity)
+                    if permission is None:
+                        del record["policy"]["submit"]
+                    else:
+                        record["policy"]["submit"] = permission
+                    name = f"{activity}-{permission}.json"
+                    ws.create_json(name, record)
+                    pool["items"][0]["policy"] = name
+                    sample.reset_mock()
+                    one = run(ws, single, False)
+                    both = run(ws, paired, False)["pools"][activity]
+                    allowed = activity == "review" or permission in ("allowed", "silent")
+                    self.assertEqual(len(one["order"]), int(allowed))
+                    self.assertEqual(one["skipped"], both["skipped"])
+                    if not allowed:
+                        self.assertEqual(one["skipped"][0][1], "defer")
+                        self.assertIn("submitting code", one["skipped"][0][2][0])
+                    self.assertEqual(len(both["order"]), int(allowed))
+                    self.assertEqual(sample.call_count, 2 if allowed else 0)
+
     def test_plan_before_sampling(self):
         with TemporaryDirectory() as folder, patch("shortlist.sample", return_value=({"nodes":[]},0)) as read:
             ws = initialize(Path(folder).resolve()/"private")
@@ -233,7 +264,7 @@ class AdoptionTests(unittest.TestCase):
             items = []
             for i,fit in enumerate(["conditional","compatible","compatible"], 1):
                 url = ROOT+"issues/"+str(i)
-                policy = dict(review="allowed", comment="allowed", compatibility=fit,
+                policy = dict(review="allowed", comment="allowed", submit="allowed", compatibility=fit,
                               source="CONTRIBUTING.md", basis="example evidence")
                 ws.create_json(str(i), dict(issue=url, policy=policy))
                 items.append(dict(candidate=url, kind="guide", policy=str(i), excluded=False,
@@ -297,6 +328,8 @@ class AdoptionTests(unittest.TestCase):
                     url = ROOT + path + "/" + str(i)
                     policy = dict(review="allowed", comment="allowed", compatibility="compatible",
                                   source="Policy", basis="Example evidence")
+                    if mode == "submit":
+                        policy["submit"] = "silent"
                     name = mode + str(i) + ".json"
                     ws.create_json(name, {field: url, "policy": policy})
                     items.append(dict(candidate=url, author="other", kind=kind, policy=name,

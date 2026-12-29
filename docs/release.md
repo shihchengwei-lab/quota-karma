@@ -6,6 +6,12 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.9.1 · Apply the same AI policy checks in every search mode
+
+Previously, a submission-only search or an individual plan could accept a proposal that a combined search deferred. [Planning and shortlisting](../scripts/README.md#compare-a-shortlist) now defer new issue-backed submissions before response sampling when AI submission permission is missing, unknown or blocked. For older assessments, check the project rules and record `policy.submit` as `allowed` or checked `silent` when applicable.
+
+Reviewing another author's PR still requires only the applicable review and comment permissions. Existing follow-up requests keep their original scope. The [selection tests](../tests/test_adoption.py) and [planning tests](../tests/test_planning.py) cover both paths. The [update from v0.9.0](setup.md#user-requested-update) requires no registry migration or new dependency.
+
 ## v0.9.0 · Check for prior reviews before opening diffs
 
 [Discovery](../scripts/README.md#before-reading-diffs) flags prior reviews and compares revisions, discussion and related PRs. Check missing context before drawing conclusions. Matching revisions and file count allow a saved selection to reuse file evidence during discovery. Final review startup still checks the full inventory.
