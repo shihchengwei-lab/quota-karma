@@ -183,5 +183,24 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(1, reopened["waiting_prs"])
 
 
+    def test_reported_fix_can_close_without_verification_or_merge(self):
+        url = REPO + "pull/8"
+        case = {"pr_url": url, "review": {"kind": "legacy_unknown"},
+                "legacy_public_comments": [{"url": url + "#issuecomment-1"}],
+                "lifecycle": {"technical_result": "confirmed", "pr_responsibility": "accepted",
+                              "next_action": "none", "outcome": "closed",
+                              "author_action": "fixed", "fix_status": "committed"}}
+        result = plan([case], [], self.proposal())
+        self.assertFalse(any(result["commitments"].values()))
+        self.assertEqual(0, result["waiting_prs"])
+        self.assertEqual("committed", result["archived_contacts"][0]["fix_status"])
+        for state, basis in (("requested", "Author explicitly requested a bounded replay"),
+                             ("owed", "Reviewer already promised to verify the correction"),
+                             ("owed", "New evidence shows the original input still fails")):
+            with self.subTest(basis=basis):
+                pending = plan([case], [{"url": url, "state": state, "task": basis}], self.proposal())
+                self.assertEqual(basis, pending["commitments"][state][0]["task"])
+
+
 def entries_without_state(entries):
     return [{"url": e["url"], "task": e["task"]} for e in entries]

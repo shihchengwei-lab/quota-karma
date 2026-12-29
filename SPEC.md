@@ -4,7 +4,7 @@
 <a name="release-acceptance"></a>
 <a name="release-materials"></a>
 
-**v0.6.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
+**v0.6.1** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
 
 ## Scope
 
@@ -185,4 +185,8 @@ Record the attempt before sending. Verify account, text and permanent link. Unce
 
 Completion requires settled work, including uncertain deliveries. Record why each finding stopped or why there was none. Silence is a valid outcome.
 
-Derive lists from the private registry. Record who acts next. Track technical confirmation, PR responsibility, author action, verified repair and merge separately from closure. By default, archive only when no commitment or useful follow-up remains and either the feedback is resolved or silence has been prolonged. Exception: if the reviewer posted personally and explicitly requests closure, archive once all remaining review work is settled, even without a reply. Preserve unanswered status, outstanding project pressure and needed evidence. Never chase a reply to close a case. Reassess new evidence and obtain approval to correct misleading claims.
+Derive lists from the private registry. Record who acts next. Track technical confirmation, PR responsibility, author action, verified repair and merge separately from closure. A report that the author fixed the issue is not independent verification, but independent verification is not required to close the review.
+
+Add acceptance testing or merge tracking only for an explicit request, an existing commitment, or a concrete unresolved concern supported by evidence. Record that basis and the bounded question before creating a follow-up task. An author reporting a fix, an open PR, or an unverified repair alone is not such a basis. Without one, archive resolved feedback with no remaining review work; retain both the author's response and the fact that the reviewer did not independently verify the repair. Do not contact the author just to obtain closure. Existing commitments on self-authored PRs remain in force.
+
+For unanswered feedback, archive when silence has been prolonged and no commitment or concrete unresolved concern requires follow-up. Exception: if the reviewer posted personally and explicitly requests closure, archive once all remaining review work is settled, even without a reply. Preserve unanswered status, outstanding project pressure and needed evidence. Reassess new evidence and obtain approval to correct misleading claims.

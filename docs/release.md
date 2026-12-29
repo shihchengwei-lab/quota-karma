@@ -6,6 +6,12 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.6.1 · Close resolved reviews without inventing follow-up work
+
+An author's fix report no longer implies another acceptance test or tracking until merge. The [closure rule](../SPEC.md#close-the-review) requires an explicit request, an existing commitment, or an evidence-backed unresolved concern before adding that work. Keep author-reported repair separate from independent verification; an unverified repair can still be archived. Existing commitments on self-authored PRs remain in force.
+
+This is a workflow clarification, not an automated judgment of whether a concern is substantive. [Planning tests](../tests/test_planning.py) verify that a closed, unverified repair produces no new task and that recorded requests, promises and concrete concerns remain pending. All 221 offline tests passed locally on Windows with Python 3.12, without model calls. No registry migration or dependency change is required.
+
 ## v0.6.0 · Assess review value before spending
 
 Review selection and startup now require an assessment of the additional evidence the review would provide. Before each arc9 attempt, both dispatch paths check that the assessment matches current discussion and prior answers. An unanswered question alone does not justify its cost; an empty shortlist may end the search. These checks enforce recorded judgments, not their substantive truth.
