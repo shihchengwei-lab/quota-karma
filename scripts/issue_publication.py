@@ -1,9 +1,6 @@
 """GitHub issue reports use their own destination, reproduction and approval."""
 
-import json
 import re
-import subprocess
-from uuid import uuid4
 
 import contact_limits
 import disclosure
@@ -14,7 +11,7 @@ from publication import github_login
 from repro_runner import for_comparison, verify
 from review_policy import require_policy
 from review_session import digest, file_sha256
-from workspace import as_json, write_file
+from issue_delivery import IssueDelivery
 
 
 def _artifact(ws, report):
@@ -47,8 +44,9 @@ def prepare(ws, report):
 def publish(ws, report, prepared, user_event):
     if not user_event.strip() or not re.fullmatch("[0-9a-f]{64}", prepared):
         raise ValueError("Explicit approval of the displayed issue is required.")
-    artifact = ws.read_json(f".review-state/issues/{prepared}.json")
-    if digest(artifact) != prepared or digest(artifact["report"]) != digest(report):
+    message = IssueDelivery(ws, prepared, comment=False)
+    artifact = message.artifact
+    if digest(artifact["report"]) != digest(report):
         raise ValueError("Issue changed. Prepare and approve again.")
     body = artifact["draft"]
     disclosure.check(body, "issue", True, report["policy"])
@@ -61,35 +59,9 @@ def publish(ws, report, prepared, user_event):
     if api(root + "/commits/HEAD")["sha"] != report["head_commit"]:
         raise ValueError("The default branch changed. Recheck the issue.")
     login = github_login()
-    # Exclusive creation also prevents blind retries after a timeout.
-    key = digest([repo.casefold(), title, body])
-    attempt = f".review-state/issues/{key}.attempt.json"
-    target = f"https://github.com/{repo}/issues/new/{key}"
-    if contact_limits.policy(ws):
-        people = contact_limits.recipients(body, report.get("recipient"), title=title)
-        contact_limits.check(ws, target, people, reserve=True)
-    try:
-        write_file(ws.path(attempt), as_json({"prepared": prepared, "author": login, "approval": user_event}))
-    except Exception:
-        contact_limits.finish(ws, target)
-        raise
-    try:
-        disclosure.check(body, "issue", True, report["policy"])
-        response = subprocess.run(
-            ["gh", "api", "--hostname", "github.com", "--method", "POST", root + "/issues", "--input", "-"],
-            input=json.dumps({"title": title, "body": body}).encode(), capture_output=True, check=True, timeout=120)
-        number = int(json.loads(response.stdout)["number"])
-        posted = api(f"{root}/issues/{number}")
-        url = f"https://github.com/{repo}/issues/{number}"
-        if ("pull_request" in posted or posted["html_url"].casefold() != url.casefold()
-                or posted["user"]["login"].casefold() != login.casefold() or posted["title"] != title
-                or posted["body"].replace("\r\n", "\n") != body):
-            raise ValueError("Issue readback mismatch")
-        ws.create_json(f".review-state/issues/{key}.receipt.json", {"posted": url, "prepared": prepared})
-        contact_limits.finish(ws, target, url, at=posted.get("created_at"))
-        return {"posted": url}
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise ValueError("Check the issue on GitHub before proceeding. Do not resend.") from exc
+    people = (contact_limits.recipients(body, report.get("recipient"), title=title)
+              if contact_limits.policy(ws) else [])
+    return message.publish(api, login, user_event, people)
 
 
 def _comment_artifact(ws, report):
@@ -152,48 +124,15 @@ def prepare_comment(ws, report):
 def publish_comment(ws, report, prepared, user_event):
     if not user_event.strip() or not re.fullmatch("[0-9a-f]{64}", prepared):
         raise ValueError("Explicit approval of the displayed comment is required")
-    folder = ".review-state/issue-comments"
-    artifact = ws.read_json(f"{folder}/{prepared}.json")
-    if digest(artifact) != prepared or digest(report) != digest(artifact["report"]):
+    message = IssueDelivery(ws, prepared, comment=True)
+    artifact = message.artifact
+    if digest(report) != digest(artifact["report"]):
         raise ValueError("Approved issue comment changed")
     if digest(_comment_artifact(ws, report)) != prepared:
         raise ValueError("Issue, discussion, account or evidence changed. Recheck before sending.")
-    url, draft = report["issue"], report["draft"]
-    login = artifact["author"]
-    endpoint = artifact["endpoint"]
-    key = uuid4().hex
-    attempt = f"{folder}/{key}.attempt.json"
-    receipt = f"{folder}/{key}.receipt.json"
-    with ws.locked():
-        for path in ws.path(folder).glob("*.attempt.json"):
-            prior = ws.read_json(path)
-            if prior["issue"] != url:
-                continue
-            result = path.with_name(path.name.replace(".attempt.json", ".receipt.json"))
-            if not result.exists():
-                raise ValueError("Uncertain delivery. Check GitHub and do not resend.")
-            if prior["body_digest"] == digest(draft) and ws.read_json(result).get("posted"):
-                raise ValueError("Comment already delivered. Do not resend.")
-        write_file(ws.path(attempt), as_json(dict(issue=url, prepared=prepared, author=login,
-                                                  body_digest=digest(draft), approval=user_event)))
-    try:
-        contact_limits.check(ws, url, artifact["people"], reserve=True)
-    except Exception:
-        ws.create_json(receipt, {"not_sent": True, "prepared": prepared})
-        raise
-    try:
-        disclosure.check(draft, "issue", True, report["policy"])
-        response = subprocess.run(
-            ["gh", "api", "--hostname", "github.com", "--method", "POST", endpoint + "/comments", "--input", "-"],
-            input=json.dumps({"body": draft}).encode(), capture_output=True, check=True, timeout=120)
-        number = int(json.loads(response.stdout)["id"])
-        posted = api(endpoint.rsplit("/", 1)[0] + f"/comments/{number}")
-        link = f"{url}#issuecomment-{number}"
-        if (posted["html_url"] != link or posted["user"]["login"].casefold() != login.casefold()
-                or posted["body"].replace("\r\n", "\n") != draft):
-            raise ValueError("Comment readback mismatch")
-        contact_limits.finish(ws, url, link, at=posted["created_at"])
-        ws.create_json(receipt, dict(posted=link, prepared=prepared))
-        return {"posted": link}
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise ValueError("Check GitHub before proceeding. Do not resend.") from exc
+    return message.publish(api, artifact["author"], user_event, artifact["people"])
+
+
+def reconcile(ws, prepared, *, comment, not_sent=None, user_event=None):
+    return IssueDelivery(ws, prepared, comment=comment).reconcile(
+        api, not_sent=not_sent, user_event=user_event)

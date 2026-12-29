@@ -1,18 +1,18 @@
 """One human decision per exact message. Keep uncertain delivery pending."""
 
-import hashlib
-import json
 import re
 import subprocess
 from copy import deepcopy
 
 import contact_limits
+import delivery
 import disclosure
+from case_views import pending_publications
 from check_review_report import replay_report
 from github_pr import PullRequest
 from repro_runner import for_comparison
 from review_policy import require_policy
-from review_session import digest
+from review_session import ReviewStore, digest
 from selection import require_eligible
 
 
@@ -26,16 +26,12 @@ def github_login():
     return login
 
 
-def _body(text):
-    return text.replace("\r\n", "\n")
-
-
 def _snapshot(pr, session, draft):
     snapshot = pr.snapshot()
     require_eligible(snapshot)
     if (snapshot["head"], snapshot["base"]) != (session["head"], session["base"]):
         raise ValueError("The PR revisions have changed. Recheck the review.")
-    if any(_body(d.get("body") or "") == _body(draft) for d in snapshot["discussion"].values()):
+    if any(delivery.body(d.get("body") or "") == delivery.body(draft) for d in snapshot["discussion"].values()):
         raise ValueError("An identical comment is already present.")
     return snapshot
 
@@ -91,32 +87,37 @@ def preflight(store, url, finding):
     return artifact
 
 
-def reconcile(store, url, *, expected_url=None):
+def _result(pr, state, *, expected=None, not_sent=None, user_event=None):
+    entries = [item for key, item in pr.discussion().items() if key.startswith("comment:")]
+    return delivery.resolve(state["attempt"], pr.url, entries, expected=expected,
+                            draft=state.get("artifact", {}).get("draft"),
+                            legacy=state["kind"] == "legacy_publication_unknown",
+                            not_sent=not_sent, user_event=user_event)
+
+
+def _settle(store, pr, finding, decision):
+    if decision.get("not_sent"):
+        store.confirm_not_sent(pr.url, finding, decision)
+        return {"not_sent": True}
+    result = store.confirm_publish(pr.url, finding, decision["posted"].casefold())
+    return {"posted": result["url"]}
+
+
+def reconcile(store, url, *, not_sent=None, user_event=None):
     pr = PullRequest(url)
-    _, ids, state = store.pending_publication(pr.url)
-    attempt = state["attempt"]
-    matches = []
-    for key, item in pr.discussion().items():
-        if not key.startswith("comment:") or (item.get("author") or "").casefold() != attempt["author"]:
-            continue
-        body = _body(item.get("body") or "")
-        if state["kind"] == "legacy_publication_unknown":
-            same = digest(body) == attempt["body_digest"]
-        else:
-            draft = state["artifact"]["draft"]
-            same = (hashlib.sha256(draft.encode()).hexdigest() == attempt["body_digest"]
-                    and body == _body(draft))
-        if same and item.get("url") and (expected_url is None or item["url"].casefold() == expected_url.casefold()):
-            matches.append(item["url"].casefold())
-    if len(matches) != 1:
-        raise ValueError("Delivery remains uncertain. Reconcile later without resending.")
-    publication = store.confirm_publish(pr.url, ids[0], matches[0])
-    contact_limits.finish(store.workspace, pr.url, publication["url"])
-    return {"posted": publication["url"]}
+    with delivery.exclusive(store.workspace, pr.url):
+        # Re-read after acquiring the delivery lock, including after a concurrent send.
+        store = ReviewStore(store.workspace)
+        _, ids, state = store.pending_publication(pr.url)
+        result = _result(pr, state, not_sent=not_sent, user_event=user_event)
+        return delivery.finish(store.workspace, pr.url, result,
+                               lambda decision: _settle(store, pr, ids[0], decision))
 
 
 def record_comment(store, url, comment_url, discussion, finding_ids, *, close):
     """Verify the selected message against GitHub. This path never sends anything."""
+    if pending_publications(store.case(url) or {}):
+        raise ValueError("Reconcile the pending publication first")
     if not re.fullmatch("[0-9a-f]{64}", discussion):
         raise ValueError("Expected a saved discussion digest.")
     saved = store.workspace.read_json(f".review-state/discussions/{discussion}.json")
@@ -130,12 +131,12 @@ def record_comment(store, url, comment_url, discussion, finding_ids, *, close):
     key, selected = matches[0]
     fresh = PullRequest(url).discussion().get(key)
     author = github_login().casefold()
-    body = _body(selected.get("body") or "")
+    body = delivery.body(selected.get("body") or "")
     if (not fresh or not body.strip() or not author
             or (selected.get("author") or "").casefold() != author
             or (fresh.get("author") or "").casefold() != author
             or (fresh.get("url") or "").casefold() != comment_url.casefold()
-            or _body(fresh.get("body") or "") != body):
+            or delivery.body(fresh.get("body") or "") != body):
         raise ValueError("Comment missing, edited or written by another account. Refresh the discussion.")
     if contact_limits.policy(store.workspace):
         recipient = PullRequest(url).metadata()["user"]["login"]
@@ -157,26 +158,20 @@ def publish(store, url, finding):
     if digest(checked) != digest(artifact):
         raise ValueError("Approval changed during preflight. Prepare and approve again.")
     author = github_login()
+    people = []
     if contact_limits.policy(store.workspace):
         people = contact_limits.recipients(artifact["draft"], pr.metadata()["user"]["login"])
-        contact_limits.check(store.workspace, pr.url, people, reserve=True)
-    try:
+    with delivery.exclusive(store.workspace, pr.url):
         attempt = store.begin_publish(pr.url, finding, snapshot=artifact["snapshot"], author=author)
-    except Exception:
-        contact_limits.finish(store.workspace, pr.url)
-        raise
-    try:
-        draft = artifact["draft"]
-        if (attempt["artifact_id"] != artifact["id"]
-                or attempt["body_digest"] != hashlib.sha256(draft.encode()).hexdigest()):
+        if attempt["artifact_id"] != artifact["id"]:
             raise ValueError("Recorded attempt does not match the approved comment")
-        result = subprocess.run(
-            ["gh", "api", "--hostname", "github.com", "--method", "POST", pr.issue + "/comments", "--input", "-"],
-            input=json.dumps({"body": draft}).encode(), capture_output=True, check=True, timeout=120)
-        target = json.loads(result.stdout)["html_url"]
-        prefix = pr.url + "#issuecomment-"
-        if not isinstance(target, str) or not target.casefold().startswith(prefix) or not target[len(prefix):].isdigit():
-            raise ValueError("Missing GitHub comment URL")
-        return reconcile(store, pr.url, expected_url=target)
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-        raise ValueError("Check the case and reconcile delivery. Do not resend.") from exc
+
+        def readback(response):
+            target = response["html_url"]
+            if not target:
+                raise ValueError("Missing GitHub comment URL")
+            return _result(pr, store.pending_publication(pr.url)[2], expected=target)
+
+        return delivery.dispatch(store.workspace, pr.url, people, attempt, pr.issue + "/comments",
+                                 {"body": artifact["draft"]}, readback,
+                                 lambda decision: _settle(store, pr, finding, decision))

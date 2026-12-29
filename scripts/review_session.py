@@ -1385,6 +1385,10 @@ class ReviewStore:
         disclosure.check_artifact(state["artifact"])
         if not isinstance(user_event.get("reference"), str) or user_event.get("kind") != "explicit_user_instruction" or not user_event["reference"].strip():
             raise ValueError("Approval requires an explicit user instruction")
+        for prior in self._active(pr_url).get("undelivered", []):
+            approval = prior["delivery"].get("approval", {})
+            if approval.get("user_event", {}).get("reference", "").strip() == user_event["reference"].strip():
+                raise ValueError("Obtain fresh approval after non-delivery")
         approval = {"artifact_id": prepared_id, "user_event": deepcopy(user_event),
                     "recorded_at": datetime.now(timezone.utc).isoformat()}
         state.update(kind="approved", approval=approval)
@@ -1418,12 +1422,11 @@ class ReviewStore:
             raise ValueError("PR changed. Prepare and approve again")
         if not isinstance(author, str) or not author.strip():
             raise ValueError("Missing GitHub login")
-        attempt = {"artifact_id": state["artifact"]["id"],
-                   "body_digest": hashlib.sha256(state["artifact"]["draft"].encode("utf-8")).hexdigest(),
-                   "author": author.strip().casefold(), "started_at": datetime.now(timezone.utc).isoformat()}
+        from delivery import attempt as delivery_attempt
+        attempt = delivery_attempt(state["artifact"]["id"], author, state["artifact"]["draft"])
         state.update(kind="publication_unknown", attempt=attempt)
         self.save()
-        return attempt
+        return deepcopy(attempt)
 
     def pending_publication(self, pr_url: str):
         return deepcopy(self._pending_publication(pr_url))
@@ -1433,6 +1436,19 @@ class ReviewStore:
         if len(found) != 1:
             raise ValueError("Expected a single pending publication")
         return found[0]
+
+    def confirm_not_sent(self, pr_url, finding_id, decision):
+        session, ids, state = self._pending_publication(pr_url)
+        if finding_id not in ids or not decision.get("not_sent") or not decision.get("evidence"):
+            raise ValueError("Missing non-delivery evidence")
+        session.setdefault("undelivered", []).append(dict(
+            finding_ids=ids, delivery=deepcopy(state), resolution=deepcopy(decision),
+            recorded_at=datetime.now(timezone.utc).isoformat()))
+        if "finding_ids" in state:
+            session["comments"].remove(state)
+        else:
+            _finding(session, finding_id)["state"] = {"kind": "open"}
+        self.save()
 
     def confirm_publish(self, pr_url: str, finding_id: str, comment_url: str,
                         *, recorded_at: str | None = None) -> dict[str, Any]:

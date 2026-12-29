@@ -111,7 +111,7 @@ Create the ledger as a JSON array before enabling the rule. Seed it from verifie
 - Keep the ledger current for outside activity and renamed accounts. On manual comment registration the core records the PR author and explicit mentions. Check imported times against the original comment if it was edited. Do not treat a PR author's activity on someone else's submission as an approach by you.
 - Use `plan --candidate URL --author LOGIN` and include `author` in shortlist items. Refresh from GitHub before screening. Screening and review startup check the PR author even for direct links. A fresh decision uses the later of the most recent contact plus the interval and the Nth most recent plus the rolling window. At the exact expiry time that contact no longer blocks a new approach.
 - Preflight and publication recheck the recipient. The PR author and explicit @mentions count. For issues addressed to a specific person without a mention include `recipient` in the approved report. General issues without a recipient add no contact. The body scan skips fenced examples and matched single-line backtick spans. Check quoted prose, HTML and indented examples manually because they can still count.
-- Immediately before sending, the core reserves new contacts under the workspace lock. A pending entry blocks further approaches until delivery is resolved. Use PR reconciliation after a timeout. If issue delivery is uncertain or a process stopped midway, inspect GitHub and the original attempt. Only after verification, replace a delivered reservation with the actual thread, time and source or remove a confirmed unsent reservation. Never retry just to resolve uncertainty.
+- Immediately before sending, the core reserves new contacts under the workspace lock. A pending entry blocks further approaches until [delivery recovery](#delivery-recovery) confirms the contact or releases an unsent reservation.
 
 ## Compare a shortlist
 
@@ -393,6 +393,20 @@ To reply to an existing unassigned issue, use `issue-comment-prepare --report FI
 For new GitHub issues use `issue-prepare --report FILE` with the checked `repository` (owner/name), `title`, `body`, `security` (`non_security`), `duplicate_check`, `policy`, `head_commit` (default branch), and the same `verification` object with isolated replay as for a PR. Show the exact destination, title and body. After separate explicit approval, recheck the project rules and duplicates. Use `issue-publish --report FILE --prepared ID --user-event REFERENCE`. It repeats the replay, checks the revision, records the attempt and reads the posted issue back. After an uncertain result inspect the account and destination before any further action. Keep the attempt under `.review-state/issues/` and never retry blindly.
 
 Only when the project requires naming a tool or model, add `"disclosure": {"source": "policy URL", "requirement": "name the tool", "tool": "OpenAI Codex"}` to `policy` before approval. The core inserts the name into its fixed line. If another format is mandatory, stop until supported. Old drafts with missing, hidden, duplicate or inconsistent footers need fresh preparation and approval. Never work around a failed check with a raw API request, direct plugin post or ad hoc script.
+
+### Delivery recovery
+
+Run `pending-deliveries` offline to find unresolved destinations, accounts and prepared IDs. Use the same `pr_workflow.py --workspace WORKSPACE` prefix as for publication. These commands never post.
+
+| Original action | Check after a timeout or interrupted readback |
+| --- | --- |
+| PR review comment | `reconcile PR_URL` |
+| New issue | `issue-reconcile --prepared ID` |
+| Evidence on an existing issue | `issue-comment-reconcile --prepared ID` |
+
+Recovery checks the recorded author, destination, exact message (allowing CRLF/LF differences) and issue title where applicable. It accepts one matching permalink. No match, multiple matches or a failed lookup leave the attempt pending. Check again later. Older issue attempts use the same commands.
+
+Only with independent evidence that GitHub did not accept the write and explicit user confirmation, add `--not-sent EVIDENCE --user-event REFERENCE` to the check. An empty search alone is insufficient. A matching delivery blocks cancellation. Confirmed non-delivery releases the reservation and retires the approval. Prepare the message again and obtain fresh approval before another send. Ordinary community chat stays outside this workflow.
 
 ## Findings and comments
 

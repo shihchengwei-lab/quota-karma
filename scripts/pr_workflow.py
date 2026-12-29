@@ -18,7 +18,8 @@ import planning
 import review_value
 import project_evidence
 import selection_handoff
-from case_views import finding_summary
+from case_views import finding_summary, pending_publications
+from issue_delivery import pending_issues
 from finding_evidence import required_text
 from github_pr import PullRequest
 import publication
@@ -137,6 +138,9 @@ def run(args):
         feedback.brief(ws, report, report["kind"])
         return {"draft": disclosure.render(required_text(report, "body"), report["kind"],
                                            report["evidence"]["kind"] == "tested", report["policy"]), "approved": False}
+    if args.action in ("issue-reconcile", "issue-comment-reconcile"):
+        return issue_publication.reconcile(ws, args.prepared, comment=args.action == "issue-comment-reconcile",
+                                           not_sent=args.not_sent, user_event=args.user_event)
     if args.action == "issue-comment-prepare":
         return issue_publication.prepare_comment(ws, ws.read_json(args.report))
     if args.action == "issue-comment-publish":
@@ -154,6 +158,13 @@ def run(args):
         if args.item:
             raise ValueError("Select --item only when reading a saved result with --read.")
     store = ReviewStore(ws)
+    if action == "pending-deliveries":
+        rows = list(pending_issues(ws))
+        for case in store.data["cases"]:
+            for _, _, state in pending_publications(case):
+                rows.append(dict(kind="pr", destination=case["pr_url"], author=state["attempt"]["author"],
+                                 prepared=state["attempt"].get("artifact_id")))
+        return {"pending": rows}
     if action in ("plan", "screen"):
         assessment = ws.read_json(args.policy) if args.policy else None
         if action == "plan":
@@ -262,7 +273,7 @@ def run(args):
     if action == "record-comment":
         return publication.record_comment(store, url, args.url, args.discussion, args.finding, close=args.close)
     if action == "reconcile":
-        return publication.reconcile(store, url)
+        return publication.reconcile(store, url, not_sent=args.not_sent, user_event=args.user_event)
     if action == "complete":
         return store.complete(url)
     if action == "user-stop":
@@ -366,7 +377,13 @@ def parser():
     manual = step("record-comment", "url", "discussion")
     manual.add_argument("--finding", action="append", default=[], help="Finding covered by this comment. Repeatable.")
     manual.add_argument("--close", action="store_true", help="Archive when the reviewer has no further work.")
-    step("reconcile")
+    commands.add_parser("pending-deliveries", help="List uncertain deliveries offline without message text.")
+    for action in ("reconcile", "issue-reconcile", "issue-comment-reconcile"):
+        command = step(action) if action == "reconcile" else commands.add_parser(action)
+        if action != "reconcile":
+            command.add_argument("--prepared", required=True)
+        command.add_argument("--not-sent", metavar="EVIDENCE", help="Independent proof of non-delivery")
+        command.add_argument("--user-event", help="Explicit user confirmation of non-delivery")
     step("complete")
     step("user-stop", "reason")
     return cli

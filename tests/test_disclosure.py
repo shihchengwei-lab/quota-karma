@@ -104,7 +104,8 @@ class DisclosureTests(unittest.TestCase):
             name = "r"+str(len(list(self.ws.root.glob("r*.json"))))+".json"
             self.ws.create_json(name, data)
             preview = self.call("issue-comment-prepare", "--report", name)
-            self.assertEqual((url, draft, False), (preview["destination"], preview["draft"], preview["approved"]))
+            self.assertEqual((url, data["draft"], False),
+                             (preview["destination"], preview["draft"], preview["approved"]))
             return ["--report", name, "--prepared", preview["prepared_id"], "--user-event"]
         for invalid in (dict(report, draft="Observations"), dict(report, issue=url.replace("issues", "pull"))):
             with self.assertRaises(ValueError):
@@ -154,6 +155,134 @@ class DisclosureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Uncertain delivery"):
             send()
         self.assertEqual(post.call_count, 2)
+
+        # A later GET can resolve a lost response even after assignment or closure.
+        recovery = ("issue-comment-reconcile", "--prepared", flags[3])
+        with self.assertRaisesRegex(ValueError, "uncertain"):
+            self.call(*recovery)
+        from review_session import digest
+        pending, = [path for path in self.ws.path(".review-state/issue-comments").glob("*.attempt.json")
+                    if not path.with_name(path.name.replace(".attempt.", ".receipt.")).exists()]
+        current = self.ws.read_json(pending)
+        old = dict(issue=url, prepared=current["artifact_id"], author=current["author"],
+                   body_digest=digest(draft), approval=current["approval"])
+        pending.write_text(json.dumps(old), encoding="utf8")
+        self.assertEqual(self.call("pending-deliveries")["pending"][0]["prepared"], flags[3])
+        link2 = url+"#issuecomment-124"
+        replies = endpoints["issues/12/comments?per_page=100"]
+        replies.extend([payload, dict(payload, html_url=link2, body=draft.replace("\n", "\r\n"))])
+        issue.update(state="closed", comments=2)
+        self.assertEqual({"posted":link2}, self.call(*recovery))
+        self.assertEqual([], self.call("pending-deliveries")["pending"])
+        self.assertEqual(post.call_count, 2)
+        issue.update(state="open")
+        report.update(body="Third", draft="Third\n\n"+ISSUE)
+        draft = report["draft"]
+        for reply in replies:
+            reply["updated_at"] = "b"
+        flags = prepare(report)
+        link3 = url+"#issuecomment-125"
+        endpoints["issues/comments/125"] = dict(payload, html_url=link3, body=draft)
+        post.return_value = subprocess.CompletedProcess([], 0, b'{"id":125}')
+        self.assertEqual({"posted":link3}, send("approved third"))
+        self.assertEqual(post.call_count, 3)
+        report.update(body="Fourth", draft="Fourth\n\n"+ISSUE)
+        flags = prepare(report)
+        post.side_effect = subprocess.TimeoutExpired("fake", 1)
+        with self.assertRaisesRegex(ValueError, "Do not resend"):
+            send("fourth")
+        recovery = ("issue-comment-reconcile", "--prepared", flags[3])
+        replies.append(dict(payload, html_url=url+"#issuecomment-126", body=report["draft"]))
+        with patch.object(type(self.ws), "create_json", side_effect=OSError("receipt interrupted")):
+            with self.assertRaises(OSError):
+                self.call(*recovery)
+        self.assertEqual({"posted":url+"#issuecomment-126"}, self.call(*recovery))
+        self.assertEqual(4, post.call_count)
+        self.assertEqual(len(self.ws.read_json("events.json")), 1)
+
+    @patch("issue_publication.github_login", return_value="reviewer")
+    @patch("issue_publication.verify", return_value={"verified": True})
+    @patch("issue_publication.api")
+    @patch("subprocess.run", side_effect=subprocess.TimeoutExpired("fake", 1))
+    def test_issue_timeout_reconcile_requires_one_exact_issue(self, post, api, replay, login):
+        report = dict(repository="example/lib", title="Incorrect value", body="Evidence", policy=POLICY,
+                      head_commit="a"*40, duplicate_check="no match", security="non_security", recipient="writer")
+        self.plan(report)
+        self.ws.strategy.write_text('```cooldown\n{"hours":72,"limit":2,"days":10,'
+                                    '"ledger":"events.json"}\n```\n', encoding="utf8")
+        self.ws.create_json("events.json", [])
+        preview = issue_publication.prepare(self.ws, report)
+        key = preview["prepared_id"]
+        api.return_value = {"sha":report["head_commit"]}
+        with self.assertRaisesRegex(ValueError, "Do not resend"):
+            issue_publication.publish(self.ws, report, key, "approved")
+        self.assertEqual("pending", self.ws.read_json("events.json")[0]["kind"])
+        link = "https://github.com/example/lib/issues/33"
+        match = dict(html_url=link, user=dict(login="Reviewer"), body=preview["draft"], title=report["title"])
+        args = ("issue-reconcile", "--prepared", key)
+        self.assertEqual(self.call("pending-deliveries")["pending"][0]["prepared"], key)
+        api.return_value = [dict(match, pull_request={}), dict(match, user=dict(login="other"))]
+        with self.assertRaisesRegex(ValueError, "uncertain"):
+            self.call(*args)
+        api.assert_called_with("repos/example/lib/issues?per_page=100&state=all&creator=reviewer", pages=True)
+        api.return_value = [match, dict(match, html_url=link+"1")]
+        with self.assertRaisesRegex(ValueError, "uncertain"):
+            self.call(*args)
+        api.return_value = [match]
+        with self.assertRaisesRegex(ValueError, "conflicts"):
+            self.call(*args, "--not-sent", "contrary", "--user-event", "no")
+        # The earlier new-issue format had no body digest or timestamp.
+        from review_session import digest
+        legacy = digest(["example/lib", report["title"], preview["draft"]])
+        folder = self.ws.path(".review-state/issues")
+        attempt, = folder.glob("*.attempt.json")
+        attempt = attempt.rename(folder / f"{legacy}.attempt.json")
+        attempt.write_text(json.dumps(dict(prepared=key, author="reviewer", approval="approved")), encoding="utf8")
+        self.assertEqual(self.call(*args), {"posted":link})
+        self.assertEqual(self.ws.read_json("events.json")[0]["source"], link)
+        api.return_value = {"sha":report["head_commit"]}
+        with self.assertRaises(FileExistsError):
+            issue_publication.publish(self.ws, report, key, "more")
+        post.assert_called_once()
+
+    @patch("issue_publication.github_login", return_value="reviewer")
+    @patch("issue_publication.verify", return_value={"verified": True})
+    @patch("issue_publication.api")
+    @patch("subprocess.run")
+    def test_unsent_issue_needs_proof_and_fresh_approval(self, post, api, replay, login):
+        self.ws.strategy.write_text('```cooldown\n{"hours":72,"limit":2,"days":10,'
+                                    '"ledger":"events.json"}\n```\n', encoding="utf8")
+        self.ws.create_json("events.json", [])
+        report = dict(repository="example/lib", title="Example", body="Details", policy=POLICY,
+                      head_commit="a"*40, duplicate_check="checked", security="non_security", recipient="writer")
+        self.plan(report)
+        preview = issue_publication.prepare(self.ws, report)
+        key = preview["prepared_id"]
+        def send(event):
+            return issue_publication.publish(self.ws, report, key, event)
+        post.side_effect = subprocess.TimeoutExpired("fake", 1)
+        api.return_value = {"sha":report["head_commit"]}
+        with self.assertRaisesRegex(ValueError, "Do not resend"):
+            send("first")
+        args = ("issue-reconcile", "--prepared", key)
+        api.return_value = []
+        with self.assertRaises(ValueError):
+            self.call(*args, "--not-sent", "failure before transmission")
+        self.assertEqual("pending", self.ws.read_json("events.json")[0]["kind"])
+        self.assertEqual({"not_sent":True}, self.call(*args, "--not-sent", "confirmed rejection",
+                                                      "--user-event", "confirmed not sent"))
+        self.assertEqual([], self.ws.read_json("events.json"))
+        post.assert_called_once()
+        api.return_value = {"sha":report["head_commit"]}
+        with self.assertRaisesRegex(ValueError, "fresh approval"):
+            send("first")
+        post.side_effect = None
+        post.return_value = subprocess.CompletedProcess([], 0, b'{"number":31}')
+        link = "https://github.com/example/lib/issues/31"
+        api.side_effect = [api.return_value, dict(html_url=link, title="Example", user=dict(login="reviewer"),
+                                                 body=preview["draft"])]
+        self.assertEqual({"posted":link}, send("second"))
+        self.assertEqual(2, post.call_count)
 
     def test_preview_is_idempotent_for_each_record_type(self):
         for kind, evidence, expected in (("pr", "tested", LINE), ("pr", "static", "*AI-assisted review.*"),

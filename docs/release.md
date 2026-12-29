@@ -6,6 +6,12 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.11.0 · Recover interrupted GitHub deliveries
+
+Use `pending-deliveries` to find unresolved PR comments, new issues and comments on existing issues. [Delivery recovery](../scripts/README.md#delivery-recovery) checks GitHub for a unique match and settles the contact reservation without posting again. An empty search leaves the attempt pending. Confirming non-delivery requires independent evidence and an explicit user decision. Another send requires fresh approval.
+
+The [update from v0.10.0](setup.md#user-requested-update) reads existing attempts and receipts in place. Contact limits and approval requirements still apply. No new dependency or record conversion is required. Ordinary community chat remains outside this workflow.
+
 ## v0.10.0 · Track public reviews by who acts next
 
 Set `--next-action` to `author_or_maintainer`, `reviewer` or `none`. The [follow-up rules](../scripts/README.md#follow-up-responsibility) now derive the tracking list and outcome from that choice. A completed review can still await a reply. Closing follow-up preserves technical confirmation, author action and fix verification. An explicit conflicting outcome is rejected.

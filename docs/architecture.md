@@ -71,6 +71,8 @@ Keep platform-specific code at the OS boundary. Prioritize Windows and Linux end
 
 ## State and execution
 
+For the three [public delivery paths](../scripts/README.md#delivery-recovery), `delivery.py` owns the attempt identity, per-destination lock, single POST, matching rules and contact settlement. The review store keeps PR attempts with their findings. `issue_delivery.py` reads old and new attempt/receipt pairs in the existing issue directories. The pending list reads these records directly. Each path keeps its own preparation and approval checks. A failed readback leaves the attempt available for another read. A failure saving a receipt after contact settlement can repeat the settlement without counting another contact.
+
 [Candidate lists](../scripts/README.md#browse-candidates-in-batches) stay in private `review-materials/candidates/`. The list ID covers the total, block size and ordered content IDs of every block. Reads verify the index and only the blocks needed for the requested positions. Storage boundaries are independent of batch size. No candidate becomes a case through browsing.
 
 [Planning, screening and review startup](../scripts/README.md#plan-the-next-step-offline) derive repository workload from the registry and the contributor's external `commitments.json`. Only `plan` requires the file. Active and tracked reviews belong to the registry. Reject conflicting current entries by repository and number. Archived public comments supply historical context independently of current obligations.

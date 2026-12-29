@@ -843,6 +843,39 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual([e["kind"] for e in self.ws.read_json("events.json")], ["initial"])
         self.assert_sent(DRAFT)
 
+    def test_cli_launch_failure_does_not_leave_a_pending_delivery(self):
+        self.prepare()
+        self.post.side_effect = FileNotFoundError("gh unavailable")
+        with self.assertRaisesRegex(ValueError, "did not start"):
+            self.call("publish", *self.find)
+        self.assertEqual([], cli.run(cli.parser().parse_args(
+            ["--workspace", str(self.ws.root), "pending-deliveries"]))["pending"])
+        with self.assertRaises(ValueError):
+            self.call("publish", *self.find)
+        self.post.assert_called_once()
+
+    def test_proven_unsent_comment_releases_findings_without_retry(self):
+        self.prepare()
+        self.post.side_effect = subprocess.TimeoutExpired("fake", 1)
+        with self.assertRaisesRegex(ValueError, "reconcile"):
+            self.call("publish", *self.find)
+        with self.assertRaisesRegex(ValueError, "uncertain"):
+            self.call("reconcile")
+        with self.assertRaises(ValueError):
+            self.call("reconcile", "--user-event", "unverified")
+        result = self.call("reconcile", "--not-sent", "confirmed rejection", "--user-event", "confirmed")
+        self.assertEqual({"not_sent": True}, result)
+        session = ReviewStore(self.ws).active(PR)
+        self.assertEqual("confirmed rejection", session["undelivered"][0]["resolution"]["evidence"])
+        with self.assertRaises(ValueError):
+            self.call("publish", *self.find)
+        prepared = self.call("prepare", *self.find, "--report", "report.json")
+        with self.assertRaisesRegex(ValueError, "fresh approval"):
+            self.call("approve", *self.find, "--prepared", prepared["prepared_id"],
+                      "--user-event", "approved this exact comment")
+        self.call("dispose", *self.find, "--disposition", "kept_private")
+        self.post.assert_called_once()
+
     def test_timeout_reconciles_without_reposting_and_closes_independently(self):
         self.prepare()
         self.post.side_effect = subprocess.TimeoutExpired("fake", 1)
@@ -851,7 +884,9 @@ class WorkflowTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call("publish", *self.find)
         url = PR + "#issuecomment-6"
-        message = {"author": "other", "url": url, "body": DRAFT}
+        pending = cli.run(cli.parser().parse_args(["--workspace", str(self.ws.root), "pending-deliveries"]))
+        self.assertEqual([PR], [item["destination"] for item in pending["pending"]])
+        message = {"author": "other", "url": url, "body": DRAFT.replace("\n", "\r\n")}
         self.snapshot["discussion"]["comment:6"] = message
         with self.assertRaisesRegex(ValueError, "uncertain"):
             self.call("reconcile")
