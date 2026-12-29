@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import contact_limits
 import disclosure
+import feedback
 from finding_evidence import CAUTION, required_text
 from github_pr import api
 from publication import github_login
@@ -17,6 +18,7 @@ from workspace import as_json, write_file
 
 
 def _artifact(ws, report):
+    feedback.brief(ws, report, "issue")
     repo = required_text(report, "repository")
     if not re.fullmatch(r"[\w-]+/[\w.-]+", repo, re.ASCII) or repo.split("/")[1] in (".", ".."):
         raise ValueError("Expected owner/repository.")
@@ -91,6 +93,7 @@ def publish(ws, report, prepared, user_event):
 
 
 def _comment_artifact(ws, report):
+    feedback.brief(ws, report, "issue")
     url = required_text(report, "issue")
     target = re.fullmatch(r"https://github\.com/([\w-]+/[\w.-]+)/issues/([1-9]\d*)", url, re.ASCII)
     if not target or target[1].split("/")[1] in (".", ".."):

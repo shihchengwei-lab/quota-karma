@@ -12,6 +12,7 @@ import candidate_pages
 import compact_output
 import contact_limits
 import disclosure
+import feedback
 import issue_publication
 import planning
 import review_value
@@ -123,15 +124,16 @@ def run(args):
         return candidate_pages.view(ws, args)
     if args.action == "project-evidence":
         return project_evidence.check(ws, args)
+    if args.action == "assess-comment":
+        return feedback.first_report(ws, ws.read_json(args.report))
+    if args.action == "brief":
+        report = ws.read_json(args.report)
+        return feedback.brief(ws, report, report["kind"], save=True)
     if args.action == "draft":
         report = ws.read_json(args.report)
-        require_policy(report.get("policy"), public=True)
-        evidence = report["evidence"]
-        if evidence["kind"] not in ("static", "tested"):
-            raise ValueError("Record static review or completed testing.")
-        required_text(evidence, "basis")
+        feedback.brief(ws, report, report["kind"])
         return {"draft": disclosure.render(required_text(report, "body"), report["kind"],
-                                           evidence["kind"] == "tested", report["policy"]), "approved": False}
+                                           report["evidence"]["kind"] == "tested", report["policy"]), "approved": False}
     if args.action == "issue-comment-prepare":
         return issue_publication.prepare_comment(ws, ws.read_json(args.report))
     if args.action == "issue-comment-publish":
@@ -222,12 +224,16 @@ def run(args):
         return store.supplement(url, args.slice, args.result, args.report)
     if action == "finding":
         report = ws.read_json(args.report)
-        return store.add_finding(url, args.slice, args.result, args.obligation, report=report, channel="technical")
+        feedback.before_draft(report, "pr")
+        session = store.active(url)
+        finding = store.add_finding(url, args.slice, args.result, args.obligation, report=report, channel="technical")
+        return dict(finding, first_report=feedback.first_report(ws, report, session=session))
     if action == "refer":
         store.triage_no_finding(url, args.slice, args.result, basis="No public handling.", referred=True)
         return {"action": "Use the official private reporting channel. Do not post publicly."}
     if action == "no-finding":
-        return store.triage_no_finding(url, args.slice, args.result, basis=args.basis)
+        result = store.triage_no_finding(url, args.slice, args.result, basis=args.basis)
+        return dict(result, first_report={"decision": "keep_private", "reason": args.basis})
     if action == "dispose":
         return store.dispose(url, args.finding, args.disposition)
     if action == "prepare":
@@ -260,7 +266,8 @@ def parser():
         "candidates", help="Browse a complete private candidate list in batches."))
     project_evidence.configure(commands.add_parser(
         "project-evidence", help="Compare current project sources and scopes with private notes."))
-    for action in ("draft", "issue-prepare", "issue-publish", "issue-comment-prepare", "issue-comment-publish"):
+    for action in ("assess-comment", "brief", "draft", "issue-prepare", "issue-publish",
+                   "issue-comment-prepare", "issue-comment-publish"):
         command = commands.add_parser(action)
         command.add_argument("--report", type=Path, required=True)
         if action in ("issue-publish", "issue-comment-publish"):

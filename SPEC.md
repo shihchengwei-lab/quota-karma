@@ -4,7 +4,7 @@
 <a name="release-acceptance"></a>
 <a name="release-materials"></a>
 
-**v0.6.1** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
+**v0.7.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
 
 ## Scope
 
@@ -133,6 +133,10 @@ For these discretionary experiments, only `recommend` supports proposing or star
 
 ### Filtering for usefulness
 
+Make a recommendation in the first substantive report on each claim, including when the user asks only for review or test results. Use the evidence already gathered. Explain the real operation and observed consequence, what the contract requires, what the PR changed or promised, and whose decision or work the evidence can improve. Include the strongest limiting fact or contrary check. Give the recommendation and decisive reason first, in the user's language. A progress update or an unfinished check need not claim a conclusion.
+
+Recommend a PR comment only for a supported discrepancy that meets the [responsibility test](#independent-review-and-verification) and adds value below. A public API accepting synthetic input alone does not establish a real use. For a useful pre-existing defect outside the promise, recommend evaluating a [separate issue](WORKFLOW-issue.md). Keep low-value, covered, artificial or intended behavior private. If evidence is missing, name the gap and withhold a recommendation to post. A private observation, further investigation, a draft and public delivery are separate decisions.
+
 Would silence cost the author or users anything? Each finding must add enough to the current discussion to justify reading, verification and action. Exclude resolved points, repeated information, speculation and minor distractions. An open problem may still benefit from its first reproduction.
 
 Non-blocking PR feedback also needs a supported use and a specific decision it could change or verification it could save before merge. Show a preventable loss, a question resolved or a measured trade-off. A test gap needs a demonstrated missed regression in promised behavior. Reproduction, novelty, severity, an easy fix or missing coverage alone cannot qualify.
@@ -166,7 +170,9 @@ Always check current PR revisions, author eligibility, discussion, human reviews
 
 Save expected and observed results independently of any draft, even when public discussion is prohibited. Respect the project's language, AI and posting rules. Avoid repeated messages about one problem.
 
-Check every draft against the contributor's role, including thanks that imply speaking for the project. Check each request against the recipient's authority. Ask people about their own observations and commitments. Direct project decisions only to those empowered to make them.
+Before composing a message, identify the reader by role, the decision the evidence informs and the next action it enables. Distinguish sharing evidence, requesting a project decision and offering work. Evidence can inform a choice without requesting a reply. Explain why a project choice matters and what follows from it. Direct it to maintainers, who may differ from the thread opener. An offer states what the contributor can do without assuming assignment. Resolve these questions from the work and the discussion, without adding an approval round.
+
+Check the actual wording against that plan. Speak for the contributor. Avoid thanking others on the project's behalf, directing a merge or assigning work to someone else. Thanking someone for help they gave you is fine. Ask people about their own observations and commitments. Keep private reasoning and workflow fields out of public prose.
 
 - **PR comment.** Each finding must meet the [usefulness threshold](#filtering-for-usefulness), have permission and fall within [PR responsibility](#independent-review-and-verification). Combine them when one readable message saves effort. Give the revision and each trigger's copyable minimal example, expected and actual results, observed cost and clear action. Rerun each pinned example and verify outputs before requesting approval.
 - **[Separate issue](WORKFLOW-issue.md).** For a pre-existing problem outside the PR's promise, require a minimal reproduction on a supported entry point at the pinned current default branch. The report must save maintainers time, including future diagnosis. It need not affect this PR or its merge. Check official reporting rules, templates, existing reports and fixes. Record duplicates privately and stop. A useful report includes revision, environment, commands, input, expected and actual results and verified impact. Keep the PR author out of this decision. Link it privately to the review without counting another PR.

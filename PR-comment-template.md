@@ -1,6 +1,6 @@
 # An author-facing PR comment
 
-Write in the language and format the project expects. Follow the [grouping and evidence rules](SPEC.md#decide-what-to-send). Give each finding its own evidence and suggested action. Assume the author knows the PR. Include what they can verify and why it matters. Replace the placeholders and use the actual fenced snippet and results from the checked report.
+Use the [brief](scripts/README.md#before-writing) and the [grouping and evidence rules](SPEC.md#decide-what-to-send). Write in the language and format the project expects. Open with your observation and its consequence. Assume the author knows the PR. Give each finding its own evidence, with the actual fenced snippet and results. Ask a question only if the reader needs to decide something or can supply missing context.
 
 > At [reviewed revision], [supported operation and conditions] produces [observed effect on the user].
 >

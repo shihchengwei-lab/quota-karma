@@ -57,7 +57,7 @@ Choose one PR → Approve scope and cost → Independent review → Verify the e
                                                                └─ Review a draft → Approve or decline
 ```
 
-The tools pin the two revisions, count attempts and check that a reproduction matches the report. Codex interprets the project's promises, looks for contrary evidence and checks whether someone already raised the issue. You decide whether the result deserves the author's time.
+The tools pin the two revisions, count attempts and check that a reproduction matches the report. In its [first report](scripts/README.md#first-report), Codex explains who can encounter the problem, what the PR changed or promised, and whether sharing the evidence would help. Before drafting, it identifies the reader, the decision and the next step. You decide whether to post.
 
 A finding can stay private even after you confirm it. You can [combine several findings in one comment](scripts/README.md#findings-and-comments) on the same PR. Codex reruns each example separately. You approve the exact message and destination once. Changing any included finding requires fresh approval. If delivery is uncertain, it checks GitHub before any further action.
 

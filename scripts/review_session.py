@@ -786,6 +786,12 @@ class ReviewStore:
     def active(self, pr_url: str) -> dict:
         return _materialize(deepcopy(self._active(pr_url)))
 
+    def active_if_any(self, pr_url: str) -> dict | None:
+        case = self._case(pr_url)
+        if case and _review_sessions(case) and _session(case)["status"]["kind"] == "reviewing":
+            return self.active(pr_url)
+        return None
+
     def _current(self, pr_url: str) -> dict[str, Any]:
         return _session(self._case(pr_url))
 
@@ -1173,6 +1179,8 @@ class ReviewStore:
             finding["evidence"] = deepcopy(report)
         existing = next((item for item in session["findings"] if item["id"] == finding["id"]), None)
         if existing is None:
+            if channel == "public" and "authorization" in session:
+                raise ValueError("Record a technical observation before drafting a new comment.")
             if channel == "technical":
                 session.setdefault("comments", [])
                 del finding["state"]
@@ -1183,6 +1191,18 @@ class ReviewStore:
 
     def check_preparation(self, pr_url: str, finding_id: str, report: dict) -> dict:
         return deepcopy(self._check_preparation(pr_url, finding_id, report))
+
+    def check_briefs(self, pr_url, reports):
+        """Check before replay and derive the references again at the point of storage."""
+        import feedback
+        session = self._active(pr_url)
+        refs = []
+        for report in reports:
+            plan = feedback.brief(self.workspace, report, "pr", session=session)
+            if plan["brief"] != reports[0]["brief"]:
+                raise ValueError("All findings must address the same reader and decision.")
+            refs.append(plan["brief_id"])
+        return refs
 
     def _check_preparation(self, pr_url: str, finding_id: str, report: dict) -> dict:
         """Reject an unrelated finding before replay and again when committing the draft."""
@@ -1207,6 +1227,7 @@ class ReviewStore:
             raise ValueError("Draft does not match the report")
         if finding["channel"] == "technical":
             return self.prepare_comment(pr_url, [finding_id], [report], [replay], snapshot)
+        # Pre-2.3 records already pin the whole report. Keep their original approval format.
         body = {"finding_id": finding_id, "report": report, "draft": draft,
                 "snapshot": snapshot, "replay": replay}
         artifact = {"id": digest(body), **body}
@@ -1218,14 +1239,16 @@ class ReviewStore:
         session = self._active(pr_url)
         if not ids or len(ids) != len(set(ids)):
             raise ValueError("Select distinct findings")
+        briefs = self.check_briefs(pr_url, reports)
         draft, policy = reports[0]["comment"]["draft"], reports[0]["policy"]
         checks = []
-        for fid, report, replay in zip(ids, reports, replays, strict=True):
+        for fid, report, replay, brief_id in zip(ids, reports, replays, briefs, strict=True):
             finding = self._check_preparation(pr_url, fid, report)
             if (finding["channel"] != "technical" or report["comment"]["draft"] != draft
                     or report["policy"] != policy or report["discussion_digest"] != digest(snapshot)):
                 raise ValueError("All findings must share the draft, policy and discussion")
             checks.append({"discussion_check": report["discussion_check"], "why_comment": report["why_comment"],
+                           "brief_id": brief_id,
                            "snippet": report["comment"]["snippet"], "recipe": report["verification"]["replay"],
                            "receipt": replay_receipt(replay)})
         body = {"draft": draft, "snapshot": snapshot, "policy": policy, "checks": checks}

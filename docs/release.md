@@ -6,6 +6,14 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.7.0 · Decide whether to comment before drafting
+
+The [first report](../scripts/README.md#first-report) explains whether to comment on the PR, assess a separate issue, keep the finding private or gather missing evidence. A finding can be useful even when project policy prevents a public draft.
+
+Before writing a PR comment, an issue or a reply, Codex [identifies the reader, decision and next step](../scripts/README.md#before-writing). A project decision also needs a tradeoff for maintainers to weigh. The core checks the plan against the evidence before preview and preparation. The reviewer judges the wording. Publication still requires separate approval.
+
+[Feedback](../tests/test_feedback.py), [workflow](../tests/test_workflow.py) and [disclosure tests](../tests/test_disclosure.py) cover both useful and unwarranted comments, missing or stale plans, changed evidence and combined findings. All 233 offline tests passed locally on Windows with Python 3.12. The [upgrade](setup.md#user-requested-update) requires no registry migration or new dependency.
+
 ## v0.6.1 · Close resolved reviews without inventing follow-up work
 
 An author's fix report no longer implies another acceptance test or tracking until merge. The [closure rule](../SPEC.md#close-the-review) requires an explicit request, an existing commitment, or an evidence-backed unresolved concern before adding that work. Keep author-reported repair separate from independent verification; an unverified repair can still be archived. Existing commitments on self-authored PRs remain in force.

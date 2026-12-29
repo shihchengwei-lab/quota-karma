@@ -18,6 +18,8 @@ from review_cases import initialize
 POLICY = dict(review="allowed", comment="silent", source="guide", basis="checked")
 LINE = "*AI-assisted review and testing.*"
 ISSUE = "*AI-assisted analysis and testing.*"
+BRIEF = dict(reader="maintainers", purpose="evidence", decision="Which paths should reject these rows?",
+             next_action="Use the failing example in the reader tests.")
 
 
 class DisclosureTests(unittest.TestCase):
@@ -29,6 +31,17 @@ class DisclosureTests(unittest.TestCase):
 
     def call(self, action, *args):
         return run(self.parser.parse_args(["--workspace", str(self.ws.root), action, *args]))
+
+    def plan(self, report):
+        report.setdefault("kind", "issue")
+        report.setdefault("brief", BRIEF.copy())
+        report.setdefault("evidence", dict(kind="tested", basis="One value is returned."))
+        data = {k: v for k, v in report.items() if k not in ("body", "draft")}
+        name = "plan-" + str(len(list(self.ws.root.glob("plan-*.json")))) + ".json"
+        self.ws.create_json(name, data)
+        if report["kind"] == "pr":
+            self.call("assess-comment", "--report", name)
+        return self.call("brief", "--report", name)
 
     @patch("issue_publication.github_login", return_value="reviewer")
     @patch("issue_publication.verify")
@@ -48,6 +61,7 @@ class DisclosureTests(unittest.TestCase):
                       body="Example\n\x60\x60\x60java\n@Rule\n@Test\n\x60\x60\x60\nSee @Writer",
                       head_commit="a"*40, duplicate_check="checked", security="non_security")
         replay.side_effect = [run("0.1"), run("0.2", True), run("0.3")]
+        self.plan(report)
         preview = issue_publication.prepare(self.ws, report)
         key = preview["prepared_id"]
         with self.assertRaisesRegex(ValueError, "Replay changed"):
@@ -86,6 +100,7 @@ class DisclosureTests(unittest.TestCase):
                      "issues/comments/123":payload}
         api.side_effect = lambda path, **kwargs: endpoints[path.removeprefix("repos/example/lib/")]
         def prepare(data):
+            self.plan(data)
             name = "r"+str(len(list(self.ws.root.glob("r*.json"))))+".json"
             self.ws.create_json(name, data)
             preview = self.call("issue-comment-prepare", "--report", name)
@@ -144,8 +159,20 @@ class DisclosureTests(unittest.TestCase):
         for kind, evidence, expected in (("pr", "tested", LINE), ("pr", "static", "*AI-assisted review.*"),
                                          ("issue", "tested", ISSUE)):
             name = kind + evidence + ".json"
-            self.ws.create_json(name, dict(kind=kind, evidence=dict(kind=evidence, basis="offline record"),
-                                           policy=POLICY, body="Example.\r\n"))
+            report = dict(kind=kind, evidence=dict(kind=evidence, basis="offline record"),
+                          policy=POLICY, body="Example.\r\n", head_commit="b"*40)
+            if kind == "pr":
+                report.update(pr_url="https://github.com/example/lib/pull/1", base_commit="a"*40,
+                              trigger="Read twice", usage_evidence="Default reader", impact="Missing row",
+                              security="non_security", expectation_basis="Reader contract", attribution="introduced",
+                              attribution_basis="Worked on base", why_comment="Use the case to restore the row",
+                              discussion_digest="c"*64, discussion_check="No overlap",
+                              comment_value=dict(use="supported", contract="violated",
+                              benefit="decision", countercheck="The unfiltered control preserves the row."))
+            else:
+                report.update(repository="example/lib")
+            self.plan(report)
+            self.ws.create_json(name, report)
             preview = self.call("draft", "--report", name)
             self.assertFalse(preview["approved"])
             self.assertEqual("Example.\n\n" + expected, preview["draft"])
@@ -193,6 +220,7 @@ class DisclosureTests(unittest.TestCase):
     def test_issue_readback_mismatch_does_not_retry(self, post, api, replay, login):
         report = dict(repository="example/lib", title="Incorrect value", body="Evidence", policy=POLICY,
                       head_commit="a" * 40, duplicate_check="no match", security="non_security")
+        self.plan(report)
         key = issue_publication.prepare(self.ws, report)["prepared_id"]
         fetched = dict(html_url="https://github.com/example/lib/issues/33", title=report["title"],
                        user=dict(login="reviewer"), body="Evidence")
@@ -215,6 +243,7 @@ class DisclosureTests(unittest.TestCase):
                             at=datetime.now(timezone.utc).isoformat(), kind="initial")])
         report = dict(repository="example/lib", title="Incorrect value", body="Evidence for @WRITER",
                       policy=POLICY, head_commit="a"*40, duplicate_check="checked", security="non_security")
+        self.plan(report)
         key = issue_publication.prepare(self.ws, report)["prepared_id"]
         with self.assertRaisesRegex(ValueError, "cooldown"):
             issue_publication.publish(self.ws, report, key, "approved")
@@ -227,6 +256,7 @@ class DisclosureTests(unittest.TestCase):
     def test_issue_approval_recheck_and_readback(self, post, api, replay, login):
         report = dict(repository="example/lib", title="Incorrect value", body="Evidence", policy=POLICY,
                       head_commit="a" * 40, duplicate_check="no match", security="non_security")
+        self.plan(report)
         self.ws.create_json("bug.json", report)
         prepared = self.call("issue-prepare", "--report", "bug.json")
         expected = "Evidence\n\n" + ISSUE

@@ -11,6 +11,7 @@ from repro_runner import preflight, verify
 from finding_evidence import required_text, technical_evidence
 from review_session import canonical, normalize_pr_url
 from review_policy import require_public_policy
+import feedback
 from workspace import Workspace
 
 FENCE = re.compile(r"```[^\n]*\n.+?\n```", re.DOTALL)
@@ -78,7 +79,9 @@ def main(argv=None) -> int:
     try:
         ws = Workspace.open(args.workspace)
         report = ws.read_json(args.report)
-        check_public_report(report, args.pr, ReviewStore(ws).active(args.pr))
+        session = ReviewStore(ws).active(args.pr)
+        feedback.brief(ws, report, "pr", session=session)
+        check_public_report(report, args.pr, session)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(json.dumps({"valid": False, "error": str(exc)}))
         return 1

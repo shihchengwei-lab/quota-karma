@@ -48,6 +48,7 @@ def prepare(store, url, ids, reports):
     findings = [store.check_preparation(url, fid, report) for fid, report in zip(ids, reports)]
     if len(ids) > 1 and any(f["channel"] != "technical" for f in findings):
         raise ValueError("Only technical findings can share a draft")
+    store.check_briefs(url, reports)
     for report in reports:
         comment = report["comment"]
         comment["draft"] = disclosure.render(comment["draft"], "pr", True, report["policy"])

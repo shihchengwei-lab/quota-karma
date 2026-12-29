@@ -283,22 +283,33 @@ class WorkflowTest(unittest.TestCase):
     def report(self):
         discussion = self.call("discussion")
         return {
-            "pr_url": PR, "head_commit": HEAD, "base_commit": BASE, "security": "non_security",
+            "kind": "pr", "pr_url": PR, "head_commit": HEAD, "base_commit": BASE, "security": "non_security",
             "security_basis": "Counting behavior", "trigger": "Count a single row",
             "usage_evidence": "Default count workflow", "expectation_basis": "One input",
             "impact": "Double count", "discussion_check": "No overlap", "attribution": "introduced",
-            "attribution_basis": "The base counted one", "why_comment": "Users get an incorrect count",
+            "attribution_basis": "The base counted one", "why_comment": "The author can add the one-row case",
+            "comment_value": {"use": "supported", "contract": "violated", "benefit": "saved_work",
+                              "countercheck": "A single row rules out duplicate input."},
+            "brief": {"reader": "author", "purpose": "evidence", "decision": "Which count needs correction?",
+                      "next_action": "The author can use the example as a regression test."},
+            "evidence": {"kind": "tested", "basis": "Observed one row on base and two on head."},
             "discussion_digest": discussion["discussion_digest"], "policy": POLICY,
             "verification": {"expected": "one record", "result": "two records",
                              "replay": {"image_id": "sha256:" + "a" * 64, "argv": ["verify"]}},
             "comment": {"snippet": SNIPPET, "draft": BODY},
         }
 
-    def finding(self, report):
-        self.ws.create_json("report.json", report)
+    def finding(self, report, name="report.json", *, plan=True):
+        before = "before-" + name
+        self.ws.create_json(before, {k: v for k, v in report.items() if k != "comment"})
         record = self.call("finding", "--slice", "count", "--result", self.result,
-                           "--obligation", "count:success", "--report", "report.json")
+                           "--obligation", "count:success", "--report", before)
         self.find = ["--finding", record["id"]]
+        if plan:
+            self.assertEqual("pr_comment", record["first_report"]["decision"])
+            cli.run(cli.parser().parse_args(["--workspace", str(self.ws.root), "brief", "--report", before]))
+        self.ws.create_json(name, report)
+        return record
 
     def prepare(self, *, approve=True):
         self.review()
@@ -320,9 +331,7 @@ class WorkflowTest(unittest.TestCase):
         ids, args = [], []
         for name, report in (("first.json", one), ("second.json", two)):
             report["comment"]["draft"] = draft
-            self.ws.create_json(name, report)
-            fid = self.call("finding", "--slice", "count", "--result", self.result,
-                            "--obligation", "count:success", "--report", name)["id"]
+            fid = self.finding(report, name)["id"]
             ids.append(fid)
             args.extend(["--finding", fid, "--report", name])
         prepared = self.call("prepare", *args)
@@ -466,7 +475,8 @@ class WorkflowTest(unittest.TestCase):
         self.review()
         with self.assertRaisesRegex(ValueError, "Unfinished"):
             self.call("complete")
-        self.call("no-finding", "--slice", "count", "--result", self.result, "--basis", "Expected behavior")
+        result = self.call("no-finding", "--slice", "count", "--result", self.result, "--basis", "Expected behavior")
+        self.assertEqual({"decision": "keep_private", "reason": "Expected behavior"}, result["first_report"])
         self.assertEqual("completed", self.call("complete")["status"]["kind"])
         data = load_registry(self.ws)
         self.assertEqual(1, statistics(data)["no_comment"])
@@ -882,6 +892,7 @@ class WorkflowTest(unittest.TestCase):
         self.grant["policy"] = dict(POLICY, comment="blocked")
         self.review("--direct")
         finding = self.technical(confirmed=True)
+        self.assertEqual("keep_private", finding["first_report"]["decision"])
         self.assertNotIn("comment", finding["evidence"])
         self.assertEqual("two records", finding["evidence"]["verification"]["result"])
         with self.assertRaisesRegex(ValueError, "already triaged"):
@@ -899,6 +910,81 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(0, stats["technical_confirmed"])
         self.assertIn("Technical findings: 1 (1 confirmed)",
                       self.ws.path("PR-review-no-comment.md").read_text(encoding="utf-8"))
+        self.replay.assert_not_called()
+        self.post.assert_not_called()
+
+    def test_first_report_is_per_finding_and_precedes_any_replay(self):
+        self.review()
+        one = self.finding(self.report())
+        self.assertEqual(self.report()["why_comment"], one["first_report"]["reason"])
+        report = dict(self.report(), trigger="Another input", attribution="pre_existing")
+        other = self.finding(report, "other.json", plan=False)
+        self.assertEqual("assess_issue", other["first_report"]["decision"])
+        with self.assertRaisesRegex(ValueError, "No PR draft"):
+            self.call("prepare", "--finding", one["id"], "--report", "report.json",
+                      "--finding", other["id"], "--report", "other.json")
+        self.assertEqual(2, len(ReviewStore(self.ws).active(PR)["findings"]))
+        self.replay.assert_not_called()
+        self.post.assert_not_called()
+
+    def test_standalone_reassessment_respects_initial_policy_and_revisions(self):
+        self.grant["policy"] = dict(POLICY, comment="blocked")
+        self.review("--direct")
+        report = self.report()
+        report.pop("comment")
+        self.ws.create_json("claim.json", report)
+        self.ws.create_json("stale.json", dict(report, base_commit="d"*40))
+
+        def standalone(action, name):
+            args = ["--workspace", str(self.ws.root), action, "--report", name]
+            return cli.run(cli.parser().parse_args(args))
+
+        result = standalone("assess-comment", "claim.json")
+        self.assertEqual(("pr_comment", "keep_private"), (result["value_decision"], result["decision"]))
+        with self.assertRaisesRegex(ValueError, "policy"):
+            standalone("brief", "claim.json")
+        with self.assertRaisesRegex(ValueError, "revisions"):
+            standalone("assess-comment", "stale.json")
+        self.assertFalse(ReviewStore(self.ws).active(PR)["findings"])
+
+    def test_draft_or_wrong_target_is_rejected_before_registration(self):
+        self.review()
+        wrong = dict(self.report(), kind="issue")
+        wrong.pop("comment")
+        for name, report in (("wrong.json", wrong), ("draft.json", self.report())):
+            self.ws.create_json(name, report)
+            with self.assertRaises(ValueError):
+                self.call("finding", "--slice", "count", "--result", self.result,
+                          "--obligation", "count:success", "--report", name)
+        self.assertFalse(ReviewStore(self.ws).active(PR)["findings"])
+
+    def test_direct_preparation_also_requires_a_matching_brief(self):
+        self.review()
+        report = self.report()
+        finding = self.finding(report, plan=False)
+        with self.assertRaisesRegex(ValueError, "Run brief"):
+            self.call("prepare", *self.find, "--report", "report.json")
+        report["brief_id"] = "0" * 64
+        report["comment"]["draft"] = DRAFT
+        before = self.ws.registry.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Run brief"):
+            ReviewStore(self.ws).prepare_comment(PR, [finding["id"]], [report], [{"verified": True}], self.snapshot)
+        with self.assertRaisesRegex(ValueError, "technical observation"):
+            ReviewStore(self.ws).add_finding(PR, "count", self.result, ["count:success"],
+                                             report=report, channel="public")
+        self.assertEqual(before, self.ws.registry.read_bytes())
+        self.replay.assert_not_called()
+        self.post.assert_not_called()
+
+    def test_separately_valid_briefs_must_agree_in_a_combined_message(self):
+        self.review()
+        first = self.finding(self.report())
+        second = self.report()
+        second.update(trigger="Another input", brief=dict(second["brief"], reader="maintainers"))
+        other = self.finding(second, "second.json")
+        with self.assertRaisesRegex(ValueError, "same reader"):
+            self.call("prepare", "--finding", first["id"], "--report", "report.json",
+                      "--finding", other["id"], "--report", "second.json")
         self.replay.assert_not_called()
         self.post.assert_not_called()
 
@@ -930,7 +1016,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_supplement_preserves_original_result_and_waiting_comment(self):
         self.partial_review()
-        self.ws.create_json("technical.json", self.report())
+        self.ws.create_json("technical.json", {k: v for k, v in self.report().items() if k != "comment"})
         finding = self.call("finding", "--slice", "count", "--result", self.result,
                             "--obligation", "count:error", "--report", "technical.json")
         prior = load_registry(self.ws)
@@ -1194,9 +1280,7 @@ class WorkflowTest(unittest.TestCase):
                 draft = f"{SNIPPET}\nExpected {expected}, got {observed}."
                 report["comment"]["draft"] = draft
                 file = f"counts-{expected}.json"
-                self.ws.create_json(file, report)
-                finding = self.call("finding", "--slice", "count", "--result", self.result,
-                                    "--obligation", "count:success", "--report", file)
+                finding = self.finding(report, file)
                 saved = self.call("status")["review"]["sessions"][0]["findings"][-1]
                 self.assertEqual({"expected": expected, "result": observed}, saved["evidence"]["verification"])
                 self.assertIs(type(saved["evidence"]["verification"]["expected"]), int)

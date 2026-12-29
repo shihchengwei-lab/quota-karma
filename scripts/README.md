@@ -243,6 +243,8 @@ Use `python -X utf8 -B scripts/pr_workflow.py --workspace $workspace ACTION PR` 
 | `renew` | Supply a new `--authorization` after a new user decision. Its cap is a total for this review. Past reservations still count. |
 | `ingest` | Pass the issued slice and bundle, the arc9 `--result` file and a `--settlements` array of obligation IDs and evidence. |
 | `no-finding`, `refer`, `finding` | Account for the accepted result by ID. Use `refer` to stop a security-only result without recording sensitive detail. Use `finding` with one or more `--obligation` IDs and a technical `--report`, even when public drafting is blocked. |
+| `assess-comment` | For a static concern or a revised judgment, get the [first report](#first-report) with `--report FILE`. Omit the positional PR argument. |
+| `brief`, `draft` | Check the [reader and decision](#before-writing) before writing. Then [preview the exact message](#ai-disclosure). Both commands take `--report FILE` without a positional PR argument. |
 | `prepare`, `approve` | Prepare a replayed draft. Show it to the user. Only a separate, explicit approval of this exact message permits recording `--prepared` and `--user-event`. |
 | `preflight`, `publish`, `reconcile` | Preflight replays and refreshes. Only `publish` sends a public PR comment. Reconcile uncertain delivery without another send. |
 | `record-comment` | Verify and record the reviewer’s own published comment. See [manual comments](#manual-comments). |
@@ -300,9 +302,56 @@ Use `supplement PR --slice SLICE --result RESULT --report review-materials/run.j
 
 Review the whole answer, record or resolve findings and run `complete PR` when ready. Completion preserves any outstanding reply. The first supplement upgrades the registry to workflow 2.4. Keep a backup before upgrading because older readers reject this format.
 
+## First report
+
+Use the [usefulness criteria](../SPEC.md#filtering-for-usefulness) at the first substantive report, before proposing a draft. `assess-value` decides whether to spend a review attempt and `assess-run` advises on running an experiment. Neither decides whether to speak.
+
+For a verified observation, `finding` saves the technical evidence and returns `first_report`. For a static concern, or to reassess with changed evidence, use `assess-comment --report FILE` without a positional PR argument. It returns the assessment directly without registering a finding. `no-finding` returns a private recommendation with your basis. Keep the normal rules for unresolved questions and private referrals.
+
+Start with the [finding fields](#findings-and-comments), omitting any prose draft. For static analysis omit `verification` if no results exist. Include the checked `policy`, `discussion_check` and `why_comment`. Explain what the reader could decide or verify more easily, or why speaking would add too little. A PR recommendation also requires the current `discussion_digest`. Add this object to the same report.
+
+```json
+{
+  "comment_value": {
+    "use": "supported",
+    "contract": "violated",
+    "benefit": "saved_work",
+    "countercheck": "An unfiltered read returns both rows. The failing filter uses a path produced by the default writer."
+  }
+}
+```
+
+- `use` is `supported`, `artificial` or `unknown`. Describe the actual path in `usage_evidence`. Unknown frequency alone does not make a path artificial.
+- `contract` is `violated`, `as_designed` or `unknown`. Use the independent `expectation_basis`. Record the strongest control or contrary evidence in `countercheck`.
+- `benefit` is `decision`, `saved_work`, `covered`, `low` or `unknown`. For `attribution`, distinguish `introduced`, `promised_fix`, `pre_existing` outside scope, and `unknown`.
+
+Lead with the disposition and decisive reason. Only `pr_comment` supports drafting for this PR. `assess_issue` points to [separate investigation](../WORKFLOW-issue.md). `keep_private` stops the suggestion. `clarify` names missing evidence. None of these decisions spends quota, posts, closes the review or creates an obligation.
+
+An incomplete assessment still allows a private observation. When policy prevents public drafting, `decision` stays `keep_private`. For ordinary findings, `value_decision` and `value_reason` preserve the independent judgment of usefulness. A more permissive report cannot override the original review authorization.
+
+## Before writing
+
+Use `brief --report FILE` without a positional PR argument before composing the body. Keep the assessed PR fields. Supply `kind` (`pr` or `issue`), `policy`, `evidence` and a private `brief`. Use `evidence.kind` of `static` or `tested` and name the supporting record in `evidence.basis`. For an issue, use its own policy, tested evidence, `head_commit` and one target (`repository` for a new issue or `issue` URL for a reply). Include observed results for a new issue or `evidence.files` for an existing issue. An example for a maintainer decision follows.
+
+```json
+{
+  "brief": {
+    "reader": "maintainers",
+    "purpose": "project_decision",
+    "decision": "Should the next release keep the current write format?",
+    "tradeoff": "The reader fix also changes the default writer format.",
+    "next_action": "If older readers must remain compatible, I can test an explicit write version."
+  }
+}
+```
+
+Choose the role `author`, `reporter`, `maintainers` or `contributors`. Choose `evidence` to inform a decision without requiring a reply, `offer` for a step you can take, or `project_decision` to ask maintainers about a `tradeoff`. Follow the returned guidance and [check the wording](../SPEC.md#decide-what-to-send). The agent judges the facts and actual wording. The program checks the supplied choices and evidence references.
+
+Both steps reject a prewritten body. A preview and each direct preparation check for matching records in `.review-state/feedback/`. Keep the input fields in the later report. For a combined PR comment assess each claim and use the same brief for all. No identifier copying is required. Recheck changed facts or discussion before briefing again. Wording alone can reuse the brief but always requires approval of the new text.
+
 ## AI disclosure
 
-Write just the message body. Before showing a preview, use `draft --report FILE` with a workspace JSON file containing `body`, `kind` (`pr` or `issue`), `policy` and `evidence` (`kind` = `static` or `tested`, `basis` = the supporting review or test record). The preview cannot authorize delivery. Derive the evidence from the case, never from an intended test. Static reviews get a review-only footer. A verified PR replay adds testing credit. Verified issues credit analysis and testing.
+After the [brief](#before-writing), add `body` and use `draft --report FILE` for a preview. Derive evidence from completed work. The preview cannot authorize delivery. Static reviews get a review-only footer. A verified PR replay adds testing credit. Verified issues credit analysis and testing.
 
 For PRs, `prepare` renders the final footer in every report before approval. Show its returned draft. Run `approve` for that exact draft after consent, then `publish PR --finding ID`. The core reads the approved message, checks its evidence and discussion, records one attempt, posts through GitHub CLI and verifies the author, destination and full text. There is no transport selector or raw-body send command. Use the GitHub connector for reads only. After a 403, timeout or uncertain result, use `reconcile` without resending. A static preview does not waive existing reproduction requirements. Independent manual posts can still be registered without rewriting them.
 
@@ -320,7 +369,7 @@ Record each observation with `finding PR --slice SLICE --result RESULT --obligat
 
 Use `dispose PR --finding ID --disposition kept_private` if the review ends there. Use `no-finding` only when there is no technical finding. Use `refer` for a security-only referral.
 
-For a permitted public comment, extend the report with the publication fields below and use `prepare`. Keep the technical evidence unchanged. The draft, policy, replay and discussion can change without creating another observation. Each new prepared version needs its own approval. Both the current review authorization and the report must permit public drafting.
+After the [first report](#first-report) and [brief](#before-writing), include the exact preview in `comment.draft`, the fenced example in `comment.snippet` and the isolated replay in `verification.replay`. Use `prepare`. Keep the technical evidence unchanged. A revised plan, discussion or message does not create another observation. Each prepared version needs its own approval.
 
 For a combined message use `prepare PR --finding A --report a.json --finding B --report b.json`. Pair IDs and reports in order. Each report supplies its own reproduction and justification, with the same full draft, policy and discussion. Show the entire message and every finding. Use the first ID with `--finding` for approval, preflight and publication of the whole message. Replacing or withdrawing any member cancels the shared draft. Recheck all remaining findings before preparing another message.
 

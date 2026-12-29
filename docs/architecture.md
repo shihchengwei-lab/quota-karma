@@ -93,6 +93,10 @@ Check compatibility before switching cores. A registry with a completed slice th
 
 A technical finding pins the observed discrepancy and its supporting obligations. Its identity excludes the draft and publication decisions. Store a private disposition when appropriate. Session comments reference findings. One approval covers the ordered references, full text, policy, discussion snapshot and each replay recipe and receipt. Rerun every check before sending. A manual comment records verified delivery without implying tool approval or a send attempt. It can link zero or more findings.
 
+`feedback.py` evaluates [comment usefulness](../scripts/README.md#first-report) independently of permission to draft. It saves private records under `.review-state/feedback/` keyed by their contents. A PR assessment binds the claim, revisions, discussion and observed results to the review session when one exists. A [brief](../scripts/README.md#before-writing) binds that assessment or issue destination to the evidence, policy, reader, decision and next step.
+
+Preview and preparation check the records before replay or delivery work. Wording can change under the same brief. When saving a PR draft, `ReviewStore` derives each brief reference from the checked inputs. Managed reviews can only register new observations in the technical format. Older records retain their original approval and reconciliation data.
+
 Workflow 2.3 reads 2.2 records in place. Preserve old report digests, approvals, pending attempts and manual links. Saving the new session comment format marks the registry 2.3 so older writers refuse it.
 
 Record the authorized scope and arc9 call budget before execution. Reserve an attempt before dispatch so a restart or concurrent command cannot spend it twice. Keep review authorization separate from each message approval. Preserve a pending delivery across a crash until the service record can be checked.

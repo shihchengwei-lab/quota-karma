@@ -20,8 +20,8 @@ Use the user's language for conversation, preferences and private reports. Read 
 | --- | --- |
 | Plan only | [Planning requirements](SPEC.md#contribution-planning) and [offline planner](scripts/README.md#plan-the-next-step-offline) |
 | Recommend the next contribution or select a PR | [Choose and agree](WORKFLOW.md#1-choose-and-agree) |
-| Start or resume a review | [Workflow](WORKFLOW.md) and [authorization](SPEC.md#one-review-one-authorization). Verify chat consent before spending. |
-| Draft or publish | [Value of each finding](SPEC.md#filtering-for-usefulness) and [delivery steps](WORKFLOW.md#4-prepare-and-deliver). Verify separate consent for the exact message and destination. |
+| Start or resume a review | [Workflow](WORKFLOW.md) and [authorization](SPEC.md#one-review-one-authorization). Verify chat consent before spending. Include the [comment decision in the first report](scripts/README.md#first-report). |
+| Draft or publish | [Check the brief before writing](scripts/README.md#before-writing), then follow the [delivery steps](WORKFLOW.md#4-prepare-and-deliver). Verify separate consent for the exact message and destination. |
 | Reconcile or register a manual post | [Delivery steps](WORKFLOW.md#4-prepare-and-deliver). Never send a second message. |
 | Check replies or close | [Follow-up](WORKFLOW.md#5-finish-and-follow-up) and [closure criteria](SPEC.md#close-the-review) |
 

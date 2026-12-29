@@ -48,11 +48,15 @@ When a later run resolves an open question, [append its observations](scripts/RE
 
 One finding can make a whole answer appear settled. Before an action could complete an active review, compare the saved answers with the registry. Record every verified finding, including those outside the message. If a claim remains unchecked or an answer is missing, defer that action, explain the gap and continue independent checks. Never resend to recover missing records.
 
-After checking the claims, [classify each result](scripts/README.md#one-pr-at-a-time). Weigh each recommendation against the task, evidence and remaining risks. Explain any disagreement with arc9 that affects the decision. Use `no-finding` only when no finding remains and no question about that result is pending. For each verified finding, save the rerunnable example and [record the observation](scripts/README.md#findings-and-comments) privately. Assess [usefulness](SPEC.md#filtering-for-usefulness) before drafting. Continue with independent questions. Use the [issue workflow](WORKFLOW-issue.md) for a pre-existing defect outside the PR’s promises.
+After checking the claims, [classify each result](scripts/README.md#one-pr-at-a-time). Use `no-finding` only when no finding remains and no question about that result is pending. Save the rerunnable example and [record each observation](scripts/README.md#findings-and-comments) privately.
+
+In the first report to the user, apply the [usefulness criteria](SPEC.md#filtering-for-usefulness) using the [first report](scripts/README.md#first-report) from `finding` or `no-finding`. For a static concern or changed judgment, use `assess-comment`. Explain any disagreement with arc9 that affects the decision. Continue with independent questions. Route a worthwhile existing problem to [issue assessment](WORKFLOW-issue.md) without drafting a PR comment.
 
 <a name="4-verify-and-obtain-approval"></a>
 
 ## 4. Prepare and deliver
+
+For new drafts, run [brief](scripts/README.md#before-writing) before writing any prose. Confirm the [reader, decision and next step](SPEC.md#decide-what-to-send) from available context. Use the returned guidance when composing the body. Reassess changed evidence or audience before revising.
 
 Write the body only. Use the [disclosure commands](scripts/README.md#ai-disclosure) for the first preview and every revision. Show the final prepared bytes including the footer before approval. Use the GitHub connector for queries only. Send approved PR comments through `publish` and approved issues through `issue-publish`. Both use GitHub CLI internally. Stop on a failed check. If delivery is uncertain, verify the existing attempt without switching transports.
 
