@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from review_session import load_registry
+from review_registry import load_registry
 from workspace import CORE, Workspace, as_json
 
 CHECK_STATE = ".review-state/release-check.json"

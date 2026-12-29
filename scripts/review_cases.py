@@ -11,7 +11,8 @@ from pathlib import Path
 from adoption import review_adopted
 from case_views import project_case, render_views
 from follow_up import FIELDS
-from review_session import ReviewStore, empty_registry, load_registry
+from review_registry import empty_registry, load_registry
+from review_session import ReviewStore
 from workspace import Workspace
 
 

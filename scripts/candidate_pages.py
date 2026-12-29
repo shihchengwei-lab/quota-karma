@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 
 from compact_output import result_path, saved_result
-from review_session import digest, load_registry, normalize_pr_url
+from review_identity import digest, normalize_pr_url
+from review_registry import load_registry
 from workload import reviewed
 
 

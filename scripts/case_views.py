@@ -98,6 +98,22 @@ def formal_comments(session):
             yield comment["finding_ids"], comment
 
 
+def get_finding(session: dict[str, Any], finding_id: str) -> dict[str, Any]:
+    for item in session["findings"]:
+        if item["id"] == finding_id:
+            return item
+    raise ValueError(f"Unknown finding: {finding_id}")
+
+
+def finding_delivery(session, fid):
+    if fid in superseded_ids(session):
+        raise ValueError("Use the current version of this finding.")
+    for ids, state in formal_comments(session):
+        if fid in ids:
+            return state
+    return next((c for c in session.get("comments", []) if c["kind"] == "manual" and fid in c["finding_ids"]), None)
+
+
 def pending_publications(case: dict):
     return [(session, ids, state) for session in _review_sessions(case)
             for ids, state in formal_comments(session)

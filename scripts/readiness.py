@@ -16,7 +16,8 @@ from materials_contract import materials_sha256
 from releases import core_tag
 from repro_runner import docker_command
 from review_cases import check_views, initialize
-from review_session import ReviewStore, load_registry
+from review_registry import load_registry
+from review_session import ReviewStore
 from workspace import CORE, Workspace
 
 

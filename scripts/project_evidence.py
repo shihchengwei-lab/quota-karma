@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from finding_evidence import required_text
 from github_pr import api
-from review_session import COMMIT, digest
+from review_identity import COMMIT, digest
 
 
 def configure(cmd):

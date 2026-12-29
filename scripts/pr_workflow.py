@@ -24,7 +24,8 @@ from finding_evidence import required_text
 from github_pr import PullRequest
 import publication
 from review_materials import issue_materials
-from review_session import ReviewStore, normalize_pr_url, digest
+from review_identity import normalize_pr_url, digest
+from review_session import ReviewStore
 from selection import Preferences, require_eligible, require_policy, screen
 from workspace import Workspace
 

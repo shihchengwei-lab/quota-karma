@@ -1,7 +1,6 @@
 """One human decision per exact message. Keep uncertain delivery pending."""
 
 import re
-import subprocess
 from copy import deepcopy
 
 import contact_limits
@@ -9,21 +8,12 @@ import delivery
 import disclosure
 from case_views import pending_publications
 from check_review_report import replay_report
-from github_pr import PullRequest
+from github_pr import PullRequest, github_login
 from repro_runner import for_comparison
 from review_policy import require_policy
-from review_session import ReviewStore, digest
+from review_identity import digest
+from review_session import ReviewStore
 from selection import require_eligible
-
-
-def github_login():
-    result = subprocess.run(["gh", "api", "--hostname", "github.com", "user", "--jq", ".login"], capture_output=True, timeout=30)
-    if result.returncode:
-        raise ValueError(result.stderr.decode("utf-8", errors="replace").strip() or "Unable to verify the GitHub user")
-    login = result.stdout.decode("utf-8").strip()
-    if not login:
-        raise ValueError("Missing GitHub login")
-    return login
 
 
 def _snapshot(pr, session, draft):

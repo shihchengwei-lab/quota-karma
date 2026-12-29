@@ -6,6 +6,14 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.12.0 · Separate review decisions from registry writes
+
+The [review core](architecture.md#state-and-execution) separates planning, execution, evidence, comments and registry reads. ReviewStore remains the sole writer during reviews. Read-only tools can inspect history without loading the writer or the arc9 runner.
+
+When a plan revision changes several slices, the entire revision must pass validation before any slice changes. A rejected revision leaves the original plan and digest intact in memory and on disk.
+
+The [update from v0.11.0](setup.md#user-requested-update) keeps the command interface and registry format unchanged. No migration or new dependency is required.
+
 ## v0.11.0 · Recover interrupted GitHub deliveries
 
 Use `pending-deliveries` to find unresolved PR comments, new issues and comments on existing issues. [Delivery recovery](../scripts/README.md#delivery-recovery) checks GitHub for a unique match and settles the contact reservation without posting again. An empty search leaves the attempt pending. Confirming non-delivery requires independent evidence and an explicit user decision. Another send requires fresh approval.

@@ -1,9 +1,11 @@
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import patch
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -17,6 +19,7 @@ from review_session import (  # noqa: E402
 
 from workspace import Workspace  # noqa: E402
 from case_views import public_comments, review_state  # noqa: E402
+from review_registry import active_session  # noqa: E402
 
 PR = "https://github.com/example/project/pull/7"
 BASE = "a" * 40
@@ -62,6 +65,47 @@ class ReviewSessionTests(unittest.TestCase):
         item = self.store.reserve_export(PR, slice_id, materials, output)
         output.write_text(json.dumps({"materials": materials}), encoding="utf-8")
         return ReviewStore(self.ws).finalize_export(PR, slice_id, item["id"], output)
+
+    def test_readers_do_not_load_the_case_writer_or_runner(self):
+        # Other tests have already imported the writer in this interpreter.
+        probe = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import review_identity
+assert "workspace" not in sys.modules
+import candidate_pages, compact_output, feedback, github_pr, issue_publication
+import migration, project_evidence, releases, selection_handoff, shortlist
+for module in ("review_session", "review_execution", "arc9_bridge"):
+    assert module not in sys.modules, module
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", probe,
+                        str(Path(__file__).resolve().parents[1] / "scripts")], check=True)
+
+    def test_reader_is_detached_and_repeat_export_does_not_commit(self):
+        with patch.object(self.ws, "read_json") as read:
+            with self.assertRaisesRegex(ValueError, "Invalid GitHub PR URL"):
+                active_session(self.ws, "not a PR")
+            read.assert_not_called()
+        self.assertIsNone(active_session(self.ws, PR, optional=True))
+        self.start()
+        snapshot = active_session(self.ws, PR)
+        self.assertEqual(self.store.active(PR), snapshot)
+        snapshot["slices"].clear()
+        self.assertEqual(self.store.active(PR), active_session(self.ws, PR))
+        path = self.root / "review-materials" / "bundle.json"
+        materials = {"scope": ["src/state.py"], "files": {"src/state.py": "x"}, "text": "one"}
+        with patch.object(self.store, "save", wraps=self.store.save) as save:
+            first = self.store.reserve_export(PR, "state", materials, path)
+            generation = self.store.generation
+            second = self.store.reserve_export(PR, "state", materials, path)
+            self.assertEqual(first["id"], second["id"])
+            self.assertEqual(generation, self.store.generation)
+            save.assert_called_once()
+        self.assertEqual(self.store.active(PR), active_session(self.ws, PR))
+        self.store.user_stop(PR, reason="pause")
+        self.assertIsNone(active_session(self.ws, PR, optional=True))
+        with self.assertRaisesRegex(ValueError, "active review"):
+            active_session(self.ws, PR)
 
     def test_planning_reads_active_review_and_drops_stopped_work(self):
         from planning import commitments
@@ -147,6 +191,25 @@ class ReviewSessionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "issued bundle"):
             ReviewStore(self.ws).ingest(PR, "tests", issued["id"], result_for(issued),
                                           [{"id": "tests:success", "evidence": "wrong"}])
+
+    def test_later_slice_rejection_preserves_the_entire_plan(self):
+        original = plan([FILES[0]["path"]])
+        other = plan([FILES[1]["path"]])["slices"][0]
+        other["id"] = "tests"
+        original["slices"].append(other)
+        self.start(original)
+        self.export("tests")
+        store = ReviewStore(self.ws)
+        before = store.data
+        revised = deepcopy(original)
+        for part in revised["slices"]:
+            part["boundaries"]["success"]["basis"] = "new evidence"
+        with self.assertRaisesRegex(ValueError, "tests has issued materials"):
+            store.revise_plan(PR, revised)
+        self.assertEqual(before, store.data)
+        self.assertEqual(before, ReviewStore(self.ws).data)
+        revised["slices"][1] = other
+        self.assertEqual([{"slice_id": "state", "revision": 2}], store.revise_plan(PR, revised)["changed"])
 
     def test_plan_revision_changes_only_unissued_slice_and_keeps_versions(self):
         categories = ("success", "error", "stale_state", "alternate_key_or_variant", "ordering")

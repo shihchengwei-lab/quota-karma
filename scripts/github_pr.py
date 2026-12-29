@@ -7,7 +7,7 @@ import re
 from pathlib import PureWindowsPath
 import subprocess
 
-from review_session import COMMIT, PR_URL, normalize_pr_url
+from review_identity import COMMIT, PR_URL, normalize_pr_url
 
 
 # Full GitHub links as well as the shorthand used in PR and commit messages.
@@ -16,6 +16,16 @@ REFERENCE = re.compile(
     r"|(?<![\w/#])(?:(?P<repo>[\w.-]+/[\w.-]+))?#(?P<num>[1-9]\d*)\b", re.I
 )
 HUNK = re.compile(r"^@@ -(?P<old>\d+)(?:,(?P<old_count>\d+))? \+(?P<new>\d+)(?:,(?P<new_count>\d+))? @@")
+
+
+def github_login():
+    result = subprocess.run(["gh", "api", "--hostname", "github.com", "user", "--jq", ".login"], capture_output=True, timeout=30)
+    if result.returncode:
+        raise ValueError(result.stderr.decode("utf-8", errors="replace").strip() or "Unable to verify the GitHub user")
+    login = result.stdout.decode("utf-8").strip()
+    if not login:
+        raise ValueError("Missing GitHub login")
+    return login
 
 
 def api(endpoint, *, pages=False, allow_missing=False):

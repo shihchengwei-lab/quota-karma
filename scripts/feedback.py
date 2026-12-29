@@ -2,7 +2,8 @@
 
 from finding_evidence import CAUTION, checked_results, required_text
 from review_policy import require_policy, require_public_policy
-from review_session import ReviewStore, digest, normalize_pr_url
+from review_identity import digest, normalize_pr_url
+from review_registry import active_session
 
 
 GUIDANCE = {
@@ -112,7 +113,7 @@ def first_report(ws, report, *, session=None, save=True):
         before_draft(report, "pr")
     url = normalize_pr_url(required_text(report, "pr_url"))
     if session is None:
-        session = ReviewStore(ws).active_if_any(url)
+        session = active_session(ws, url, optional=True)
     if session and (session["base"], session["head"]) != (report.get("base_commit"), report.get("head_commit")):
         raise ValueError("Report revisions do not match this review.")
     assessment = assess_comment(report, session=session)

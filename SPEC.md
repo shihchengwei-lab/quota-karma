@@ -4,7 +4,7 @@
 <a name="release-acceptance"></a>
 <a name="release-materials"></a>
 
-**v0.11.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
+**v0.12.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
 
 ## Scope
 

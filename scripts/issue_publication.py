@@ -6,11 +6,10 @@ import contact_limits
 import disclosure
 import feedback
 from finding_evidence import CAUTION, required_text
-from github_pr import api
-from publication import github_login
+from github_pr import api, github_login
 from repro_runner import for_comparison, verify
 from review_policy import require_policy
-from review_session import digest, file_sha256
+from review_identity import digest, file_sha256
 from issue_delivery import IssueDelivery
 
 

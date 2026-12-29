@@ -9,7 +9,7 @@ import re
 
 from repro_runner import preflight, verify
 from finding_evidence import required_text, technical_evidence
-from review_session import canonical, normalize_pr_url
+from review_identity import canonical, normalize_pr_url
 from review_policy import require_public_policy
 import feedback
 from workspace import Workspace
@@ -69,7 +69,7 @@ def replay_report(report: dict, pr_url: str, session: dict, workspace: Workspace
 
 
 def main(argv=None) -> int:
-    from review_session import ReviewStore
+    from review_registry import active_session
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, required=True)
@@ -79,7 +79,7 @@ def main(argv=None) -> int:
     try:
         ws = Workspace.open(args.workspace)
         report = ws.read_json(args.report)
-        session = ReviewStore(ws).active(args.pr)
+        session = active_session(ws, args.pr)
         feedback.brief(ws, report, "pr", session=session)
         check_public_report(report, args.pr, session)
     except (OSError, ValueError, TypeError, KeyError) as exc:

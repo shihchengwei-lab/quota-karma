@@ -12,7 +12,7 @@ from adoption import DEFAULT, compare, instant
 from case_views import finding_groups
 from planning import plan
 from response_sample import sample
-from review_session import load_registry
+from review_registry import load_registry
 from workspace import Workspace
 from workload import target
 

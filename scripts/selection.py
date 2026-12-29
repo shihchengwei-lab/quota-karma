@@ -6,7 +6,7 @@ import math
 
 import contact_limits
 from review_policy import require_policy as require_policy
-from review_session import ReviewStore, normalize_pr_url
+from review_identity import normalize_pr_url
 from workload import check_waiting, commitments, project_load, target
 
 ASSOCIATIONS = frozenset({"CONTRIBUTOR", "COLLABORATOR", "MEMBER", "OWNER"})
@@ -73,7 +73,7 @@ def check_workflow(url, assessment, direct, reasons, warnings):
         reasons.append("Establish AI workflow compatibility from the project rules.")
 
 
-def screen(pr, store: ReviewStore, *, direct=False, preferences=Preferences(), now=None, meta=None,
+def screen(pr, store, *, direct=False, preferences=Preferences(), now=None, meta=None,
            assessment=None):
     """A passed screen permits selection only. Review still needs policy and consent."""
     key = normalize_pr_url(pr.url)

@@ -18,7 +18,7 @@ from migration import activate, recover, update_source
 from readiness import defaults, doctor
 from releases import check_update, core_tag, repository, verify_candidate
 from review_cases import check_views, initialize
-from review_session import load_registry
+from review_registry import load_registry
 from workspace import CORE, SETTINGS, Workspace, inside, read_settings, separate_root
 
 

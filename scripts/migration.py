@@ -11,7 +11,7 @@ from uuid import uuid4
 import follow_up
 from case_views import render_views
 from releases import installed, reviewing, version
-from review_session import validate_registry
+from review_registry import validate_registry
 from workspace import (CORE, PENDING, REGISTRY, SETTINGS, as_json, inside, parse_settings,
                        read_settings, registry_lock, separate_root, write_file)
 

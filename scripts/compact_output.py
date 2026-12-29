@@ -3,7 +3,7 @@
 from collections import Counter
 import re
 
-from review_session import digest, normalize_pr_url
+from review_identity import digest, normalize_pr_url
 
 
 def configure(command):

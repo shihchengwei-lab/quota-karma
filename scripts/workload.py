@@ -5,7 +5,7 @@ import re
 from case_views import pending_publications, project_case, public_comments
 from follow_up import tracking
 from finding_evidence import required_text
-from review_session import normalize_pr_url
+from review_identity import normalize_pr_url
 
 
 def target(url):

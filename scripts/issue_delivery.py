@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import delivery
 import disclosure
-from review_session import digest
+from review_identity import digest
 from workspace import as_json, write_file
 
 

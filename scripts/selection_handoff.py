@@ -2,7 +2,7 @@
 
 from compact_output import discussion_summary, index, save_discussion, saved_result, result_path
 from finding_evidence import required_text
-from review_session import COMMIT, digest, normalize_pr_url, session_id
+from review_identity import COMMIT, digest, normalize_pr_url, session_id
 from selection import require_eligible
 from workload import reviewed
 from case_views import formal_comments
