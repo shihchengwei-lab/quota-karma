@@ -4,7 +4,7 @@
 <a name="release-acceptance"></a>
 <a name="release-materials"></a>
 
-**v0.8.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
+**v0.9.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
 
 ## Scope
 
@@ -37,6 +37,8 @@ The optional offline [planner](scripts/README.md#plan-the-next-step-offline) lis
 A configured [contact cooldown](scripts/README.md#optional-contact-cooldown) applies across repositories to new approaches to the same GitHub login. Check it during selection and again before sending. Direct selection and positive cooperation cannot override it. Keep follow-ups and invitations scoped to the verified thread. Private reviews do not start a clock.
 
 ## Picking a PR
+
+Before opening a patch, file contents or a review-value assessment, [check the candidate against prior work](scripts/README.md#before-reading-diffs). Compare the exact PR, both revisions and the latest discussion, including related PRs. Reuse checked evidence. Inspect only new or changed sources and the conclusions they affect. A missing comparison requires the missing evidence. A repeat never starts another review or creates a follow-up obligation by itself.
 
 ### AI workflow compatibility
 

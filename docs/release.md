@@ -6,6 +6,12 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.9.0 · Check for prior reviews before opening diffs
+
+[Discovery](../scripts/README.md#before-reading-diffs) flags prior reviews and compares revisions, discussion and related PRs. Check missing context before drawing conclusions. Matching revisions and file count allow a saved selection to reuse file evidence during discovery. Final review startup still checks the full inventory.
+
+The [candidate](../tests/test_candidates.py) and [selection](../tests/test_selection_handoff.py) tests cover paging, stale screens, revised code and discussion-only changes. All 246 offline tests passed on Windows and Ubuntu under WSL with Python 3.12. The [update](setup.md#user-requested-update) from v0.8.0 requires no migration or new dependency.
+
 ## v0.8.0 · Count each finding once and track adoption separately
 
 When evidence changes, [link the revision](../scripts/README.md#finding-revisions) to the same problem or explain why it is independent. The current version counts once, even across reviews of the same PR. Earlier evidence and approvals stay on record. Revising any finding in an unsent draft requires fresh approval for the whole message.

@@ -31,6 +31,27 @@ Other file arguments resolve inside the named workspace regardless of the curren
 
 `review_cases.py refresh` rebuilds lists from the registry after an interrupted update. Handwritten views are never replaced. `update-lifecycle` records follow-up facts for a PR with a verified public comment. See `--help` for the accepted values. The statistics command emits only counts, percentages and the snapshot time.
 
+## Before reading diffs
+
+Check the private registry before fetching a patch, opening files or assessing review value. The [candidate index](#browse-candidates-in-batches) flags existing reviews in `prior_reviews` by position. It preserves the original order, duplicates and full records. For a direct link, an external search or a missing flag, run `discovery-check PR` with the [usual workspace prefix](#browse-candidates-in-batches). Use a canonical PR link when the search cannot identify the repository and number.
+
+| Result | Next step |
+| --- | --- |
+| `screen` | Continue normal screening, including project policy. No prior review or checked selection was supplied. |
+| `skip` | The reviewed revisions and discussion match. Skip the diff. |
+| `check_context` | Verify missing history or discussion before drawing conclusions. Keep existing cases out of the new-work pool. |
+| `reuse` | Carry forward the checked selection facts. |
+| `inspect_changes` | Inspect only the indicated sources, their dependencies and any new contradictions. A changed revision calls for comparing paths before reading affected hunks. |
+
+For existing cases the command reads current discussion and related PRs without requesting files. It can compare against a published snapshot. After checking the revisions and discussion, supply `--checked DIGEST` from that check for the next comparison. Never advance the baseline merely because a snapshot was fetched. With only a saved GitHub PR response, `--metadata PATH` compares both full revisions offline. Counts and timestamps cannot establish discussion equality.
+
+```powershell
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace discovery-check $pr
+python -X utf8 -B scripts/pr_workflow.py --workspace $workspace discovery-check $pr --checked $checkedDigest
+```
+
+For a candidate with a [saved selection](#selection-evidence), pass `--selection ID`. On matching revisions and file count, the command reuses the file evidence and compares full discussion records. A revision or inventory change requires a fresh file inventory. Inspect the changed paths and facts in the result. Resolve changes using the existing selection commands. Final startup still validates the complete inventory. No discovery result grants approval, reopens a review or changes [follow-up obligations](../SPEC.md#close-the-review).
+
 ## Browse candidates in batches
 
 For discovery, have the search process write all candidate objects as one JSON array in the private workspace. Collect all pages and sources in scope, preserving original fields, order and duplicates. Pass the file directly to `candidates`. Keep search and ranking decisions independent of batch size. Skip this step for a directly named PR.

@@ -41,6 +41,7 @@ Ask for the next contribution and Codex will explore both issues you could fix a
 | You say | What happens |
 | --- | --- |
 | “Find a PR worth reviewing.” | Codex explains the first suitable candidate and asks before starting. |
+| “Have we reviewed this PR already?” | [Check the ledger before opening the diff](scripts/README.md#before-reading-diffs). Compare revisions and discussion to see what needs another look. |
 | “I use this project every day. Can I help review a PR with AI?” | Share the project link. Codex checks the rules for private AI-assisted review and public comments separately before suggesting a PR. |
 | “Review this PR.” | Supply a link. Codex checks the project rules, prior discussion and review cost. |
 | “Show me the smallest example that fails.” | Compare the same input before and after the change and explain the expected result. |

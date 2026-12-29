@@ -5,7 +5,28 @@ import json
 from pathlib import Path
 
 from compact_output import result_path, saved_result
-from review_session import digest
+from review_session import digest, load_registry, normalize_pr_url
+from workload import reviewed
+
+
+def prior_reviews(ws, rows):
+    """Annotate positions without modifying cached search records or their order."""
+    known = {normalize_pr_url(c["pr_url"]): c for c in load_registry(ws)["cases"] if reviewed(c)}
+    matches = {}
+    for position, row in rows:
+        details = summary(position, row)
+        url = details.get("url")
+        if not url and details.get("repo") and details.get("number") and row.get("type") != "issue":
+            url = f"https://github.com/{details['repo']}/pull/{details['number']}"
+        if not isinstance(url, str):
+            continue
+        try:
+            key = normalize_pr_url(url)
+        except ValueError:
+            continue
+        if key in known:
+            matches[str(position)] = key
+    return matches
 
 # Storage granularity is independent of how many candidates the agent requests.
 BLOCK_SIZE = 64
@@ -130,9 +151,12 @@ def view(ws, args):
         raise ValueError(f"Position outside the saved list of {total} candidates.")
     end = min(total, start - 1 + size)
     positions = args.item or range(start, end + 1)
-    selected = read_positions(ws, manifest, positions)
+    selected = list(read_positions(ws, manifest, positions))
 
     result = {"result_id": identity, "total": total}
+    matches = prior_reviews(ws, zip(positions, selected))
+    if matches:
+        result["prior_reviews"] = matches
     if args.item:
         return {**result, "positions": args.item, "candidates": list(selected)}
 

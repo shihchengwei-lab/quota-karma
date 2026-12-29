@@ -17,6 +17,10 @@ def target(url):
     return (repo, number), kind
 
 
+def reviewed(case):
+    return case.get("review", {}).get("kind") != "screened_out"
+
+
 def commitments(cases, entries):
     if not isinstance(entries, list):
         raise ValueError("commitments.json must contain a list.")
@@ -79,7 +83,7 @@ def project_load(cases, queues, candidate):
         url = normalize_pr_url(case["pr_url"])
         if url.rsplit("/pull/", 1)[0] != repo:
             continue
-        if url == f"{repo}/pull/{number}" and case.get("review", {}).get("kind") != "screened_out":
+        if url == f"{repo}/pull/{number}" and reviewed(case):
             result["prior_review"] = {"url": url, "tracking": project_case(case)["tracking_state"]}
         if (case.get("lifecycle") or {}).get("next_action") != "none":
             continue

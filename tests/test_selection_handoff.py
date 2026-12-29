@@ -92,6 +92,63 @@ class SelectionHandoffTests(unittest.TestCase):
         self.assertIn("session_id", started)
         self.assertEqual(report, started["selection"])
 
+    def test_discovery_checks_threads_before_files_and_requires_real_history(self):
+        with patch.object(PullRequest, "_changed_file_entries", side_effect=AssertionError("Unexpected diff")):
+            first = self.call("discovery-check", PR, "--checked", self.note["discussion_digest"])
+            self.assertEqual("screen", first["decision"])
+            repeat = self.call("discovery-check", PR, "--selection", self.selection)
+            self.assertEqual("reuse", repeat["decision"])
+            self.comment["body"] += " Correction at the end."
+            changed = self.call("discovery-check", PR, "--selection", self.selection)
+            self.assertEqual("inspect_changes", changed["decision"])
+            self.assertEqual({"thread": ["comment:7"]}, changed["selection"]["recheck"])
+            self.assertEqual({"goal", "test"}, changed["selection"]["reused"].keys())
+            self.assertEqual({}, changed["changes"]["files"]["index"])
+        self.assert_unstarted()
+
+    def test_discovery_compares_both_revisions_and_reports_only_changed_sources(self):
+        for name in ("base", "head"):
+            with self.subTest(name=name), patch.dict(self.meta[name], sha="3"*40), patch.dict(self.file, patch="new"):
+                report = self.call("discovery-check", PR, "--selection", self.selection)
+                self.assertEqual([name], report["changed_revisions"])
+                self.assertEqual({"test": ["file:count.py"]}, report["selection"]["recheck"])
+                self.assertEqual(["count.py"], list(report["changes"]["files"]["index"]))
+        self.assert_unstarted()
+
+    def test_saved_screen_cannot_reopen_files_after_review_started(self):
+        self.start()
+        original = self.ws.registry.read_bytes()
+        screen = self.note["screen_id"]
+        rows = [{"url": PR+"#discussion"}, {"repo": "Example/Project", "number": 4},
+                {"url": PR.replace("/pull/", "/issues/")}]
+        self.ws.create_json("batch.json", rows)
+        with patch.object(PullRequest, "_changed_file_entries", side_effect=AssertionError("Unexpected diff")):
+            page = self.call("candidates", "--input", "batch.json", "--full")
+            self.assertEqual(rows, page["candidates"])
+            self.assertEqual({"1": PR, "2": PR}, page["prior_reviews"])
+            self.assertFalse(self.call("discussion", PR, "--compact", "--screen", screen)["valid"])
+            self.assertFalse(self.check()["valid"])
+            self.assertFalse(self.start()["valid"])
+            check = self.call("discovery-check", PR)
+            self.assertEqual("check_context", check["decision"])
+            since = check["changes"]["discussion_digest"]
+            self.assertEqual("skip", self.call("discovery-check", PR, "--checked", since)["decision"])
+            self.comment["body"] += " Correction."
+            changed = self.call("discovery-check", PR, "--checked", since)
+            self.assertEqual("inspect_changes", changed["decision"])
+            self.assertEqual(["comment:7"], list(changed["changes"]["discussion"]["index"]))
+            self.meta["head"]["sha"] = "d"*40
+            changed = self.call("discovery-check", PR, "--checked", since)
+            self.assertEqual(["head"], changed["changed_revisions"])
+            checked = changed["changes"]["discussion_digest"]
+            self.assertEqual("skip", self.call("discovery-check", PR, "--checked", checked)["decision"])
+            self.ws.create_json("meta.json", dict(self.meta, html_url=PR))
+            check = self.call("discovery-check", PR, "--metadata", "meta.json")
+            self.assertEqual(("check_context", ["head"]), (check["decision"], check["changed_revisions"]))
+            with self.assertRaises(ValueError):
+                self.call("discovery-check", PR+"5", "--selection", self.selection)
+        self.assertEqual(original, self.ws.registry.read_bytes())
+
     def test_new_human_review_still_blocks_start(self):
         self.review.return_value = dict(author="reviewer", state="APPROVED")
         self.assertFalse(self.start()["valid"])

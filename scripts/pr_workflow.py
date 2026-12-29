@@ -92,6 +92,8 @@ def select(pr, store, args, assessment, meta=None):
 
 def start(pr, store, args):
     ws = store.workspace
+    if selection_handoff.existing(store, pr.url):
+        return select(pr, store, args, None)
     meta = pr.metadata()
     require_eligible(meta)
     comparison = None
@@ -165,6 +167,11 @@ def run(args):
             result = select(PullRequest(args.pr), store, args, assessment)
         return compact_output.selection(ws, args, result)
     url = normalize_pr_url(args.pr)
+    if action == "discovery-check":
+        return selection_handoff.discovery_check(store, PullRequest(url), args.checked, args.selection, args.metadata)
+    if action == "selection-check" or (action == "discussion" and args.screen is not None):
+        if selection_handoff.existing(store, url):
+            return {"pr": url, "valid": False, "reason": "Existing review. Use discovery-check before reading files."}
     if action == "assess-run":
         return planning.assess_run(url, ws.read_json(args.assessment))
     if action == "assess-value":
@@ -316,6 +323,10 @@ def parser():
                       help="NAME TEXT SOURCE [SOURCE ...] for one checked fact. Repeatable.")
     note.add_argument("--drop", action="append", metavar="NAME", help="Omit a fact from the new record.")
     step("selection-check", "selection")
+    prior = step("discovery-check").add_mutually_exclusive_group()
+    prior.add_argument("--checked", help="Discussion digest whose revisions and changes were explicitly checked.")
+    prior.add_argument("--metadata", type=Path, help="Offline GitHub PR metadata. Cannot prove discussion equality.")
+    prior.add_argument("--selection", help="Checked selection to compare before reading files.")
     step("assess-value", "assessment")
     step("value-context")
     begin = step("session-start", "plan", "authorization")

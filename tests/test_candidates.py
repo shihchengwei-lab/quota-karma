@@ -131,7 +131,8 @@ class CandidateTests(unittest.TestCase):
         with patch.object(type(self.ws), "read_json", wraps=self.ws.read_json) as reads:
             picked = self.call("--read", saved, "--item", "219", "--item", "14", "--item", "219")
         self.assertEqual([rows[-1], rows[13], rows[-1]], picked["candidates"])
-        self.assertEqual([saved, last, first], [Path(call.args[0]).stem for call in reads.call_args_list])
+        self.assertEqual([saved, last, first, "review-cases"],
+                         [Path(call.args[0]).stem for call in reads.call_args_list])
         path = self.ws.path(f"review-materials/candidates/blocks/{first}.json")
         path.write_text(path.read_text(encoding="utf-8").replace("label-21", "changed"), encoding="utf-8")
         self.assertEqual([rows[-1]], self.call("--read", saved, "--item", "219")["candidates"])

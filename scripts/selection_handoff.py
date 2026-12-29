@@ -2,8 +2,71 @@
 
 from compact_output import discussion_summary, index, save_discussion, saved_result, result_path
 from finding_evidence import required_text
-from review_session import digest, session_id
+from review_session import COMMIT, digest, normalize_pr_url, session_id
 from selection import require_eligible
+from workload import reviewed
+from case_views import formal_comments
+
+
+def existing(store, url):
+    case = store.case(url)
+    return case if case and reviewed(case) else None
+
+
+def discovery_check(store, pr, checked=None, selection=None, metadata=None):
+    """Route a repeat before fetching patches. No review or follow-up is opened."""
+    ws = store.workspace
+    case = existing(store, pr.url)
+    if not case and not selection:
+        return {"pr": pr.url, "decision": "screen"}
+    session = store.current(pr.url) if case and case["review"]["kind"] == "sessions" else None
+    if metadata:
+        saved = ws.read_json(metadata)
+        if normalize_pr_url(required_text(saved, "html_url")) != pr.url:
+            raise ValueError("Metadata belongs to another PR.")
+        pins = {k: required_text(saved.get(k, {}), "sha") for k in ("base", "head")}
+        if not all(COMMIT.fullmatch(v) for v in pins.values()):
+            raise ValueError("Expected both full commit IDs.")
+        return {"pr": pr.url, "existing": True, "decision": "check_context",
+                "changed_revisions": [k for k in pins if session[k] != pins[k]] if session else None,
+                "discussion_baseline": False}
+    since, before = checked, None
+    if selection:
+        selection, record, before = baseline(ws, pr.url, selection)
+        since = record["discussion_digest"]
+    elif since:
+        before = saved_result(ws, "discussion", since, pr.url)["snapshot"]
+    elif session:
+        for _, state in formal_comments(session):
+            snapshot = state.get("artifact", {}).get("snapshot")
+            if state["kind"] == "published" and snapshot:
+                before, since = snapshot, digest(snapshot)
+    meta = pr.metadata()
+    if selection and not case:
+        require_eligible(meta)
+        changed = [k for k in ("base", "head") if meta[k]["sha"] != before[k]]
+        if changed or len(record["files"]) != meta.get("changed_files"):
+            report, _ = check(ws, pr, meta, selection)
+            return {"pr": pr.url, "existing": False, "changed_revisions": changed,
+                    "discussion_baseline": True, "decision": "inspect_changes",
+                    "selection": report, "changes": report.get("changes", {})}
+    snapshot = pr.snapshot(before=meta)
+    identity = save_discussion(ws, pr.url, snapshot)
+    delta = discussion_summary(pr.url, identity, snapshot, since, before)
+    pins = before if checked else session or before
+    revisions = [k for k in ("base", "head") if pins[k] != snapshot[k]] if pins else None
+    result = {"pr": pr.url, "existing": bool(case), "changed_revisions": revisions,
+              "changes": delta, "discussion_baseline": bool(before)}
+    if selection and not case:
+        current = dict(record, author=meta["user"]["login"], discussion_digest=identity)
+        report = compare(ws, pr, selection, record, before, current, snapshot)
+        return {**result, "decision": "reuse" if report["valid"] else "inspect_changes",
+                "selection": report, "changes": report.get("changes", delta)}
+    changed = revisions or (before and identity != since)
+    decision = "inspect_changes" if changed else "skip"
+    if not before or not session:
+        decision = "check_context"
+    return {**result, "decision": decision}
 
 
 def save(ws, record):
@@ -102,14 +165,23 @@ def record_facts(ws, url, args):
     return {"selection_id": save(ws, {**record, "facts": facts}), "updated": names}
 
 
-def check(ws, pr, meta, identity):
-    old, before = load(ws, pr.url, identity)
+def baseline(ws, url, identity):
+    old, before = load(ws, url, identity)
     # Comparing again must not silently acknowledge new evidence, such as a
     # follow-up contradicting a comment whose own text has not changed.
     if "changes_since" in old:
         identity = old["changes_since"]
-        old, before = load(ws, pr.url, identity)
+        old, before = load(ws, url, identity)
+    return identity, old, before
+
+
+def check(ws, pr, meta, identity):
+    identity, old, before = baseline(ws, pr.url, identity)
     current, snapshot, files = observe(ws, pr, meta, old["screen_id"], old["facts"])
+    return compare(ws, pr, identity, old, before, current, snapshot), files
+
+
+def compare(ws, pr, identity, old, before, current, snapshot):
     if old != current:
         current["changes_since"] = identity
     current_id = save(ws, current)
@@ -132,4 +204,4 @@ def check(ws, pr, meta, identity):
             delta["changed_fields"].append("author")
         delta["files"] = index(current["files"], old["files"], ("status", "previous_filename"))
         report["changes"] = delta
-    return report, files
+    return report
