@@ -17,4 +17,3 @@ class ReviewValueTests(unittest.TestCase):
             self.assertEqual("defer", assess(changed, pr, base, head)["decision"])
         for field in ("unresolved", "worth_cost"):
             self.assertEqual("stop", assess(dict(record, **{field: False}), pr)["decision"])
-
