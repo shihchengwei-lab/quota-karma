@@ -35,6 +35,31 @@ The first command saves the entire list under `review-materials/candidates/` and
 
 Keep the ID and next unread position in the private selection note when pausing. A null `next_start` means the saved list is exhausted. Verify upstream search coverage separately. If the search expands, save the combined results with `--input` and use the returned ID. Apply the usual live screening checks before recommending a PR.
 
+### Explore before ranking
+
+Run `python -X utf8 -B scripts/shortlist.py --workspace $workspace --sources 0` to get the first rotating additions. Increase the round on later searches. The private `adoption` settings can supply `rotation` (lists of repository names, one pick per list per round), `demand_labels` (lowercase issue labels) and `candidate_limits` (maximum queued candidates per activity). Without groups, select sources by the [general strategy](../strategies/default.md). Respect the user's scope. Record actual queries, dates and pages. The suggested projects alone do not prove coverage.
+
+Save this example as `review-materials/search-plan.json`. Use full search arrays with GitHub CLI fields `url,author,createdAt,updatedAt,labels` plus title and discussion counts. Use open unassigned issues and open non-draft PRs. Keep older requests for help in a separate search. Mark a pool complete only after all its planned searches succeeded without truncation. Order inputs consistently with the candidate index. Pool limits override private defaults for that run.
+
+```json
+{
+  "viewer": "my-login",
+  "round": 0,
+  "pools": {
+    "submit": {"inputs": ["review-materials/issues.json", "review-materials/help.json"], "complete": true, "limit": 20},
+    "review": {"inputs": ["review-materials/prs.json"], "complete": true, "limit": 60}
+  }
+}
+```
+
+```powershell
+python -X utf8 -B scripts/shortlist.py --workspace $workspace --input review-materials/search-plan.json --explore review-materials/round0.json --fetch
+```
+
+For one activity include just its pool. Supply the same PR `preferences` object at the top level as for screening. Set a pool's `previous` to the preceding exploration file to move previously queued, unchanged items behind fresh ones. This changes order only. An unchanged timestamp never replaces the prior-work check. Use a fresh output path.
+
+Rows preserve one-based source positions, stage, status and reason. Pending rows need further checks. With `--fetch`, each GitHub read checks at most 15 PRs for author eligibility and independent reviews. Truncation or missing evidence requires the full screen. Without it the queue uses only local search fields. No exploration authorizes spending. Continue with the [comparison record](ranking.md#compare-a-shortlist).
+
 ## Compact results
 
 For `plan`, `screen` and `discussion`, start with `--compact`. The same checks run against complete inputs. Without this flag, fresh commands keep their original full output.

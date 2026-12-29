@@ -31,6 +31,12 @@ class Preferences:
             raise ValueError("allow_reviewed must be a boolean.")
 
 
+def within_age(created_at, now, preferences):
+    created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+    age = (now - created).total_seconds() / 3600
+    return preferences.min_age_hours <= age <= preferences.max_age_hours
+
+
 def require_eligible(meta: dict) -> None:
     if meta.get("state") != "open" or meta.get("merged") or meta.get("draft") is not False:
         raise ValueError("Only open, unmerged, non-draft PRs are eligible.")
@@ -102,9 +108,7 @@ def screen(pr, store, *, direct=False, preferences=Preferences(), now=None, meta
     if load["candidate_contact"]:
         reasons.append("Reconcile this PR's external entry before starting a review. Check the recorded scope.")
     if not direct:
-        created = datetime.fromisoformat(meta["created_at"].replace("Z", "+00:00"))
-        age = ((now or datetime.now(timezone.utc)) - created).total_seconds() / 3600
-        if not preferences.min_age_hours <= age <= preferences.max_age_hours:
+        if not within_age(meta["created_at"], now or datetime.now(timezone.utc), preferences):
             reasons.append("Outside the selected PR age range.")
         if not reasons and not preferences.allow_reviewed and pr.independent_review(meta["user"]["login"]):
             reasons.append("Already reviewed by another person.")

@@ -45,6 +45,35 @@ def api(endpoint, *, pages=False, allow_missing=False):
     return data
 
 
+def independent_review(author, reviews, inline_comments):
+    author = (author or "").casefold()
+    empty_commented = {}
+    for review in reviews:
+        user = review.get("user") or {}
+        login = user.get("login") or ""
+        if (not login or login.casefold() == author or user.get("type") == "Bot"
+                or login.casefold().endswith("[bot]")):
+            continue
+        state = review.get("state")
+        body = re.sub(r"<!--.*?-->", "", review.get("body") or "", flags=re.S).strip()
+        if state in ("APPROVED", "CHANGES_REQUESTED") or (state == "COMMENTED" and body):
+            return {"kind": "review", "author": login, "state": state,
+                    "url": review.get("html_url")}
+        if state == "COMMENTED":
+            empty_commented[review["id"]] = login
+
+    if empty_commented:
+        for comment in inline_comments():
+            review_id = comment.get("pull_request_review_id")
+            user = comment.get("user") or {}
+            login = user.get("login") or ""
+            body = re.sub(r"<!--.*?-->", "", comment.get("body") or "", flags=re.S).strip()
+            if (review_id in empty_commented and login == empty_commented[review_id] and body
+                    and user.get("type") != "Bot" and not login.casefold().endswith("[bot]")):
+                return {"kind": "inline", "author": login, "state": "COMMENTED",
+                        "url": comment.get("html_url")}
+    return None
+
 class PullRequest:
     def __init__(self, url):
         match = PR_URL.fullmatch(normalize_pr_url(url))
@@ -68,34 +97,9 @@ class PullRequest:
 
     def independent_review(self, author):
         """Return the first substantive review by another human, if any."""
-        author = (author or "").casefold()
         reviews = api(self.pull + "/reviews?per_page=100", pages=True)
-        empty_commented = {}
-        for review in reviews:
-            user = review.get("user") or {}
-            login = user.get("login") or ""
-            if (not login or login.casefold() == author or user.get("type") == "Bot"
-                    or login.casefold().endswith("[bot]")):
-                continue
-            state = review.get("state")
-            body = re.sub(r"<!--.*?-->", "", review.get("body") or "", flags=re.S).strip()
-            if state in ("APPROVED", "CHANGES_REQUESTED") or (state == "COMMENTED" and body):
-                return {"kind": "review", "author": login, "state": state,
-                        "url": review.get("html_url")}
-            if state == "COMMENTED":
-                empty_commented[review["id"]] = login
-
-        if empty_commented:
-            for comment in api(self.pull + "/comments?per_page=100", pages=True):
-                review_id = comment.get("pull_request_review_id")
-                user = comment.get("user") or {}
-                login = user.get("login") or ""
-                body = re.sub(r"<!--.*?-->", "", comment.get("body") or "", flags=re.S).strip()
-                if (review_id in empty_commented and login == empty_commented[review_id] and body
-                        and user.get("type") != "Bot" and not login.casefold().endswith("[bot]")):
-                    return {"kind": "inline", "author": login, "state": "COMMENTED",
-                            "url": comment.get("html_url")}
-        return None
+        return independent_review(author, reviews, lambda: api(
+            self.pull + "/comments?per_page=100", pages=True))
 
     def discussion(self):
         items = {}

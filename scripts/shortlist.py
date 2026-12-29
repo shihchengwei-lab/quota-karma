@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import contact_limits
+import exploration
 import review_value
 from adoption import DEFAULT, compare, instant
 from case_views import finding_groups
@@ -101,7 +102,7 @@ def choose(finalists, config, tie=None):
     if not isinstance(priority, list) or sorted(priority) != sorted(SCALES):
         raise ValueError("List each comparison priority exactly once")
     if not finalists:
-        return dict(recommendation=None, reason="no eligible candidate")
+        return dict(recommendation=None, reason="no finalist in the submitted items")
     if len(finalists) == 1:
         return dict(recommendation=finalists[0]["candidate"], reason="only eligible activity")
     a, b = finalists
@@ -193,6 +194,8 @@ def run(ws, batch, fetch):
     for activity, (passed, skipped) in groups.items():
         rows = compare(passed, activity, history, cutoff, config, viewer, lookup)
         ranked[activity] = dict(order=rows, skipped=skipped)
+        ranked[activity]["coverage"] = exploration.coverage(
+            ws, pools[activity], activity, viewer, skipped)
         if paired:
             pool = pools[activity]
             ranked[activity]["search"] = pool["search"]
@@ -205,18 +208,40 @@ def run(ws, batch, fetch):
                   warnings=["No external ledger. Confirm project workload before recommending."] if fresh else [])
     if not paired:
         return {**result, **ranked[mode]}
-    return dict(**result, pools=ranked, finalists=finalists,
-                **choose(finalists, config, batch.get("tie")))
+    choice = choose(finalists, config, batch.get("tie"))
+    if any(g["coverage"]["stop"] == "incomplete_search" for g in ranked.values()):
+        choice = dict(recommendation=None, reason="Incomplete search. Finish both activities.")
+    if not finalists:
+        choice["reason"] = ", ".join(
+            f"{name}: {group['coverage']['stop']}" for name, group in ranked.items())
+    return dict(**result, pools=ranked, finalists=finalists, **choice)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", required=True, type=Path)
-    parser.add_argument("--input", required=True)
-    parser.add_argument("--fetch", action="store_true", help="Fetch missing public samples via gh")
+    parser.add_argument("--input")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--sources", type=int, metavar="ROUND")
+    actions.add_argument("--explore", metavar="OUTPUT", help="Save a discovery snapshot before ranking")
+    parser.add_argument("--fetch", action="store_true", help="Read public PR metadata during exploration or missing samples during ranking")
     parser.add_argument("--evidence", action="store_true")
     args = parser.parse_args()
     ws = Workspace.open(args.workspace)
+    if args.sources is not None:
+        print(json.dumps(exploration.sources(settings(ws), args.sources)))
+        raise SystemExit
+    if not args.input:
+        parser.error("Supply --input")
+    if args.explore:
+        if ws.material(args.explore).exists():
+            parser.error("Choose a fresh snapshot path")
+        prior = {c["pr_url"].lower() for c in load_registry(ws)["cases"]}
+        report = exploration.explore(ws, ws.read_json(args.input), settings(ws),
+                                     datetime.now(timezone.utc), prior, args.fetch)
+        ws.create_json(args.explore, report)
+        print(json.dumps(dict(output=args.explore, queries=report["queries"])))
+        raise SystemExit
     result = run(ws, ws.read_json(args.input), args.fetch)
     if not args.evidence:
         for group in result.get("pools", {"single": result}).values():

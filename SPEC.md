@@ -4,7 +4,7 @@
 <a name="release-acceptance"></a>
 <a name="release-materials"></a>
 
-**v0.13.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
+**v0.14.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
 
 ## Scope
 
@@ -69,6 +69,8 @@ The agent judges the evidence; field validation cannot prove that a question is 
 Keep individual overrides private. Direct selection changes discovery only.
 
 For an unspecified contribution activity, explore both issue-backed submissions and reviews of other authors' PRs within the requested scope. Require evidence of each search, including the reason for an empty pool. A failed search is incomplete. Check demand, assignment, duplicates, applicable AI permissions, workload and contact limits independently. Rank each activity separately before comparing its strongest eligible candidate on expected benefit, adoption evidence, verification effort and follow-up burden. Response rates measure different events. Do not treat them as comparable adoption probabilities. No activity quota or automatic preference for reviews. Recommend one candidate with the tradeoff or explain why none qualifies. A specific activity or direct target keeps its own workflow.
+
+For automatic discovery, track each source and account for each candidate through the [exploration record](scripts/discovery.md#explore-before-ranking). Distinguish an incomplete search, missing evidence, work still in the queue, a reached cost limit, exhaustion of the searched scope and an evidence-backed lack of additional value. Empty ranking inputs alone establish none of these. Narrow any conclusion to the checks completed. Keep the eligibility rules unchanged for every search order.
 
 | Adjustable default | Automatic discovery | Direct PR |
 | --- | --- | --- |

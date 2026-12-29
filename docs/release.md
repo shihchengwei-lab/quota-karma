@@ -6,6 +6,14 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.14.0 · Broaden discovery and explain search coverage
+
+Discovery can rotate repositories and check PR authors and prior reviews in batches. The [exploration queue](../scripts/discovery.md#explore-before-ranking) keeps the original search positions and records which candidates still need evidence.
+
+An empty shortlist now reports what was checked. The [comparison record](../scripts/ranking.md#compare-a-shortlist) distinguishes unfinished work and budget limits from an exhausted search or a lack of additional review value. Existing searches without coverage records show unknown coverage.
+
+The [update from v0.13.0](setup.md#user-requested-update) keeps the eligibility rules, private strategy and case registry compatible. No migration or new dependency is required.
+
 ## v0.13.0 · Read guidance by task
 
 The [task table](../AGENTS.md#load-by-task) directs Codex to the sections needed for the current action. Read the shared rules once and reuse unchanged sections. The [command index](../scripts/README.md#command-index) keeps previous bookmarks working and links to 11 focused guides.

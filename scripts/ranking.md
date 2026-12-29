@@ -4,6 +4,10 @@
 
 Use the [activity selection rule](../SPEC.md#defaults-and-overrides). Omit `mode` or use `both` for a combined search. The agent supplies the candidates. Resolve missing searches or unavailable samples first. An empty pool needs an `empty_reason`.
 
+In each discovery pool, set `exploration` to the workspace-relative [snapshot](discovery.md#explore-before-ranking). Put candidates for comparison in `items`. Record other inspected candidates in `checks` with `url`, `stage`, `reason` and `source` (a checked file or URL). Use the decisive stage once per candidate. Choose `demand`, `prior`, `eligibility`, `policy`, `capacity`, `contact`, `discussion` or `value`. Use `deferred` for missing evidence. Save the result privately with the input and snapshot. Ranking retains the reasons for its own skips.
+
+Read each pool's `coverage`. A legacy input without a snapshot reports `coverage_unknown`. Fix `incomplete_search`, resolve `missing_evidence` or process the next pending rows for `continue`. Report the remaining counts for `budget_reached`. Only a fully accounted scope can report `scope_exhausted` or `no_added_value`. A ranked pool can still have pending rows. An empty list alone never establishes that a search was exhausted.
+
 Each pool takes a `search` description with scope and evidence and an `items` array using the fields below. Add these fields to each item for the final comparison.
 
 For the candidate file, use [Candidate policy](planning.md#candidate-policy). For reviews include the [review value fields](session.md#review-value-fields).
