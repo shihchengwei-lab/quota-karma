@@ -6,6 +6,14 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.8.0 · Count each finding once and track adoption separately
+
+When evidence changes, [link the revision](../scripts/README.md#finding-revisions) to the same problem or explain why it is independent. The current version counts once, even across reviews of the same PR. Earlier evidence and approvals stay on record. Revising any finding in an unsent draft requires fresh approval for the whole message.
+
+An author can reproduce a problem without adopting a change. The [statistics](statistics.md#counting-rules) retain the historical action rate and report adoption separately. With cooperation preferences enabled, only adoption gives a project priority for new work. A request applies to the specific task.
+
+The [revision](../tests/test_finding_revisions.py), [delivery](../tests/test_workflow.py) and [ranking](../tests/test_adoption.py) tests cover repeated evidence, independent findings, changes to approved drafts and responses with no fix. All 243 offline tests passed on Windows and Ubuntu under WSL with Python 3.12. See [format compatibility](setup.md#user-requested-update) before linking historical findings.
+
 ## v0.7.0 · Decide whether to comment before drafting
 
 The [first report](../scripts/README.md#first-report) explains whether to comment on the PR, assess a separate issue, keep the finding private or gather missing evidence. A finding can be useful even when project policy prevents a public draft.

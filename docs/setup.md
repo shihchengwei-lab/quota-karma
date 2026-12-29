@@ -70,7 +70,9 @@ A release lookup is due seven days after installation, activation or the most re
 
 ### User-requested update
 
-Back up the workspace before upgrading. Versions 0.4.0 through 0.7.0 read workflow 2.2 and 2.3 history in place. Saving a new technical finding or session comment can advance 2.2 to 2.3. The first [supplement](../scripts/README.md#record-later-runtime-evidence) advances an older registry to 2.4. New workspaces start at 2.4. Releases before 0.4.0 cannot open 2.4 registries. Keep the newer core and never downgrade the version field by hand.
+Back up the workspace before upgrading. Existing workflow 2.2 through 2.4 history remains readable in place. Saving a new technical finding or session comment can advance 2.2 to 2.3. A [supplement](../scripts/README.md#record-later-runtime-evidence) needs at least 2.4.
+
+Version 0.8.0 creates new workspaces with workflow 2.5. Existing workspaces keep their format until you save the first [finding revision](../scripts/README.md#finding-revisions), including a link between historical records. Releases through v0.7.0 cannot read 2.5. Keep the newer core and never downgrade the version field by hand. Updating leaves historical observations separate until you link them.
 
 Version 0.7.0 preserves existing review history. For a new PR draft, use the [first report](../scripts/README.md#first-report) from `finding` or run `assess-comment` on the evidence without a draft. Run [`brief`](../scripts/README.md#before-writing) before composing a PR comment, issue or reply. An unsent issue or reply prepared under an earlier release needs a brief, fresh preparation and approval. If an earlier send is uncertain, check its status before taking any further action.
 

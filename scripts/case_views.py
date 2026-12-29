@@ -41,15 +41,59 @@ def review_state(case: dict[str, Any]) -> str:
             "superseded": "superseded"}.get(kind, "invalid")
 
 
+def superseded_ids(session):
+    return {item["previous"] for item in session.get("finding_revisions", [])
+            if item["previous_session"] == session["id"]}
+
+
+def current_findings(session):
+    """Only an explicit revision link retires a version. Private findings still count."""
+    retired = superseded_ids(session)
+    return [item for item in session["findings"] if item["id"] not in retired]
+
+
+def finding_groups(case):
+    """Use the original observation as the stable identity, preserving every version ID."""
+    groups, roots = {}, {}
+    for session in _review_sessions(case):
+        parents = {link["current"]: (link["previous_session"], link["previous"])
+                   for link in session.get("finding_revisions", [])}
+        for finding in session["findings"]:
+            if finding["channel"] != "technical":
+                continue
+            fid = finding["id"]
+            key = session["id"], fid
+            root = roots[parents[fid]] if fid in parents else key
+            roots[key] = root
+            groups.setdefault(root, []).append((session["id"], finding))
+    return groups
+
+
+def finding_summary(case):
+    return [{"root_session": sid, "root_id": root, "session": versions[-1][0],
+             "current_id": versions[-1][1]["id"], "versions": len(versions),
+             "first_recorded_at": versions[0][1].get("recorded_at"),
+             "last_recorded_at": versions[-1][1].get("recorded_at"),
+             "source": versions[-1][1]["source"]}
+            for (sid, root), versions in finding_groups(case).items()]
+
+
+def retired_draft(comment, retired):
+    return comment["kind"] in {"prepared", "approved"} and not retired.isdisjoint(comment["finding_ids"])
+
+
 def formal_comments(session):
     """Expose old single-finding states alongside session comments without rewriting history."""
+    retired = superseded_ids(session)
     for finding in session["findings"]:
+        if finding["id"] in retired:
+            continue
         state = finding.get("state", {})
         if state.get("kind") in {"prepared", "approved", "publication_unknown", "published",
                                  "legacy_publication_unknown", "legacy_published"}:
             yield [finding["id"]], state
     for comment in session.get("comments", []):
-        if comment["kind"] != "manual":
+        if comment["kind"] != "manual" and not retired_draft(comment, retired):
             yield comment["finding_ids"], comment
 
 
@@ -91,8 +135,7 @@ def project_case(case: dict[str, Any]) -> dict[str, Any]:
     projected = case.copy()
     state = review_state(case)
     included_in_review_metrics = state in {"completed", "legacy_unknown"} and not private_referral_only(case)
-    observations = [item["evidence"] for session in _review_sessions(case)
-                    for item in session["findings"] if item["channel"] == "technical"]
+    observations = [versions[-1][1]["evidence"] for versions in finding_groups(case).values()]
     comments = public_comments(case)
     lifecycle = case.get("lifecycle")
     if lifecycle:

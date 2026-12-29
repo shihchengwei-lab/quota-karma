@@ -129,7 +129,11 @@ Compare only technically comparable candidates. By default all kinds share one t
 
 An optional `adoption` JSON fence in the private strategy overrides [defaults](adoption.py). Set `submit` and `review` independently to ordered arrays of kind groups, for example `"submit": [["guide", "example"], ["tests"]]`. Supply both `normal` and `active` percentage cutoffs to enable bands. Unknown samples share the middle band for ordering. Set `prefer_partnership` to true to place repeated silence last within a tier and prefer proven cooperation on response ties. Check decisive examples with `--evidence`.
 
-`history` points to a private JSON array of {mode, url, at, result}. Record a dated GitHub URL for each verified outcome. Use accepted for approval, merge or adoption, requested for an explicit invitation, silent for a confirmed outstanding item dated at submission. Refresh stale entries before reuse. Keep withdrawals and superseded work separate. A single PR counts once. Review outcomes come from the current registry too. Do not backdate current outcomes during replay.
+`history` points to a private JSON array of `{mode, url, at, result}`. Record a dated GitHub PR link for each verified outcome. Use `accepted` for an approved or merged submission or for explicit adoption of review feedback. Use `requested` for an invitation and `silent` for a confirmed unanswered item dated at submission. Refresh stale entries before reuse. Keep withdrawals and superseded work separate.
+
+For reviews, the registry supplies the original author action and fix status at comparison time. Do not backdate current outcomes. If the evidence identifies a specific finding, a history entry can include its `session_id` and `finding_id` together. Use `acknowledged`, `reproduced`, `acted` or `fixed` and the corresponding `fix_status` where known. The tool resolves these references to the first observation on this PR. See [counting rules](../docs/statistics.md#counting-rules).
+
+Read `cooperation` for PR counts and `finding_outcomes` for explicitly identified findings. Use `--evidence` for the underlying outcomes. With `prefer_partnership` enabled, one adopted PR earns `positive`, two distinct PRs earn `established`. A response without adoption (`responded`) ties with no history (`new`). Two outstanding silent PRs aged at least 30 days and no adoption give `low`. A request applies only to the task in the [commitments list](#plan-the-next-step-offline).
 
 Only `--fetch` allows missing public samples to be read via GitHub CLI. Reuse private snapshots for the same UTC day and scope. A query considers up to 40 PRs across all states created during the previous 90 days excluding the last 14 full days and today. Take up to 20 eligible, deduplicated cases. For submissions exclude staff, bots and self, then measure from creation to the first other human response. For reviews use the same author's earlier PRs here and measure from first outside feedback to an author response. Require a full 14 days of observation. Omit truncated discussions. Report the median among responders, unanswered count and 14-day rate over all eligible cases. Fewer than five is unknown by default.
 
@@ -300,7 +304,7 @@ Use `supplement PR --slice SLICE --result RESULT --report review-materials/run.j
 
 `matched` records the expected behavior. `reproduced` records an observed discrepancy. Both settle the named check. `unverified` keeps it pending and blocks completion. Supply a new file when more evidence arrives. The command records the report hash, time and observations separately from the original result. Repeating the same submission is safe. It spends no review calls and sends nothing.
 
-Review the whole answer, record or resolve findings and run `complete PR` when ready. Completion preserves any outstanding reply. The first supplement upgrades the registry to workflow 2.4. Keep a backup before upgrading because older readers reject this format.
+Review the whole answer, record or resolve findings and run `complete PR` when ready. Completion preserves any outstanding reply. The first supplement upgrades older registries to at least workflow 2.4. Keep a backup before upgrading because older readers reject this format.
 
 ## First report
 
@@ -372,6 +376,22 @@ Use `dispose PR --finding ID --disposition kept_private` if the review ends ther
 After the [first report](#first-report) and [brief](#before-writing), include the exact preview in `comment.draft`, the fenced example in `comment.snippet` and the isolated replay in `verification.replay`. Use `prepare`. Keep the technical evidence unchanged. A revised plan, discussion or message does not create another observation. Each prepared version needs its own approval.
 
 For a combined message use `prepare PR --finding A --report a.json --finding B --report b.json`. Pair IDs and reports in order. Each report supplies its own reproduction and justification, with the same full draft, policy and discussion. Show the entire message and every finding. Use the first ID with `--finding` for approval, preflight and publication of the whole message. Replacing or withdrawing any member cancels the shared draft. Recheck all remaining findings before preparing another message.
+
+### Finding revisions
+
+Use `status PR` to inspect `current_findings` across sessions. Each group gives the original and current IDs, session, source and version count. The underlying `findings` list preserves all observations. The first observation needs no extra flag. For another observation on this PR, add one of these options to [`finding`](#findings-and-comments).
+
+| Situation | Additional arguments |
+| --- | --- |
+| Same failure with a clearer comparison or corrected attribution | `--revises CURRENT_ID --basis "The last row isolates the same failure"` |
+| Same failure on another PR revision | Also supply `--previous-session SESSION_ID` for the earlier version |
+| Independent problem | `--distinct --basis "The order still changes when the count is correct"` |
+
+Check the evidence yourself. Never infer a relationship from matching text. An exact retry of the current observation creates no version. Keep each result linked to the observations it produced. Use `current_findings` for counts, including when another result revises the same problem. Unknown recording dates stay empty.
+
+The returned `id` identifies this observation for preparation, delivery and disposition. `lineage.root_id` stays with the problem. Revising any member of an unsent comment retires the entire draft and its approval. Prepare the new version and obtain fresh approval. Resolve uncertain delivery first.
+
+For a completed review, check both records and use `review_cases.py --workspace WORKSPACE link-revision PR --session SESSION_ID --previous OLD_ID --current NEW_ID --basis REASON`. Use `--previous-session` if the older version belongs to another session of this PR. Within a session, the earlier observation must be private or withdrawn and unposted. This records the link without reopening work or changing an existing message. See [format compatibility](../docs/setup.md#user-requested-update) before the first link.
 
 ## Manual comments
 

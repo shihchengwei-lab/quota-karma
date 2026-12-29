@@ -3,6 +3,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from statistics import median
 
+from workload import target
+
 DEFAULT = {
     "minimum": 5, "exclude": [], "submit": [], "review": [],
     "prefer_partnership": False,
@@ -93,21 +95,69 @@ def responses(data, mode, viewer, author, cutoff, config):
                 median_days=round(median(days), 2) if days else None, level=level, evidence=rows)
 
 
-def partnership(history, mode, repo, cutoff):
-    wins, waiting = set(), set()
+def review_adopted(action, fix_status):
+    """Credit the reported fix or a concrete change tied to the review."""
+    return action == "fixed" or (action == "acted" and fix_status in ("committed", "merged", "verified"))
+
+
+def _outcome(facts, mode):
+    events = {action for action, _ in facts}
+    if "accepted" in events or (mode == "review" and any(review_adopted(*pair) for pair in facts)):
+        return "adopted"
+    for response in ("acted", "reproduced", "acknowledged"):
+        if response in events:
+            return response + "_only"
+    return None
+
+
+def cooperation(history, mode, repo, cutoff):
+    """Count each PR once per activity. Keep the evidence behind the ranking."""
+    outcomes, waiting = {}, set()
     for item in history:
-        if item["mode"] != mode or not item["url"].lower().startswith(f"https://github.com/{repo}/"):
+        if item["mode"] != mode or not item["url"].lower().startswith(f"https://github.com/{repo.lower()}/"):
             continue
         when = instant(item["at"])
         if when > cutoff:
             continue
-        key = item["url"].lower().split("#")[0]
-        if item["result"] in ("accepted", "requested"):
-            wins.add(key)
-        elif item["result"] == "silent" and cutoff-when >= timedelta(days=30):
+        (project, number), kind = target(item["url"])
+        if kind != "pull":
+            continue
+        key = f"{project}/pull/{number}"
+        result = item["result"]
+        root = item.get("root")
+        outcomes.setdefault(key, {}).setdefault(root, set()).add((result, item.get("fix_status") or ""))
+        if result == "silent" and cutoff - when >= timedelta(days=30):
             waiting.add(key)
-    return ("established" if len(wins) >= 2 else "positive" if wins else
-            "low" if len(waiting) >= 2 else "new")
+
+    counts = dict(adopted=0, reproduced_only=0, acted_only=0, acknowledged_only=0,
+                  requests=0, silent_30d=0)
+    findings = dict(adopted=0, reproduced_only=0, acted_only=0, acknowledged_only=0)
+    evidence = []
+    for key, groups in outcomes.items():
+        facts = set()
+        for root, values in groups.items():
+            facts.update(values)
+            status = _outcome(values, mode)
+            if root and status:
+                findings[status] += 1
+            evidence.append(dict(url=key, root=root, outcome=status,
+                                 outcomes=[dict(result=a, fix_status=f) for a, f in sorted(values)]))
+        events = {action for action, _ in facts}
+        counts["requests"] += "requested" in events
+        status = _outcome(facts, mode)
+        if status:
+            counts[status] += 1
+        elif key in waiting and events == {"silent"}:
+            counts["silent_30d"] += 1
+    relation = ("established" if counts["adopted"] >= 2 else "positive" if counts["adopted"] else
+                "low" if counts["silent_30d"] >= 2 else
+                "responded" if any(counts[k] for k in ("reproduced_only", "acted_only", "acknowledged_only"))
+                else "new")
+    return dict(partnership=relation, cooperation=counts, finding_outcomes=findings, history_evidence=evidence)
+
+
+def partnership(history, mode, repo, cutoff):
+    return cooperation(history, mode, repo, cutoff)["partnership"]
 
 
 def compare(candidates, mode, history, cutoff, config, viewer, lookup):
@@ -130,8 +180,8 @@ def compare(candidates, mode, history, cutoff, config, viewer, lookup):
             raise ValueError(f"Choose a {mode} kind from {list(kinds)}")
         tier = kinds.get(item.get("kind"), 0)
         stats = responses(lookup(repo, author), mode, viewer, author, cutoff, config)
-        relation = partnership(history, mode, repo, cutoff)
-        rows.append(dict(candidate=url, kind=item.get("kind"), tier=tier, partnership=relation, **stats))
+        rows.append(dict(candidate=url, kind=item.get("kind"), tier=tier,
+                         **cooperation(history, mode, repo, cutoff), **stats))
 
     # Without custom bands only compare rates when the entire technical tier
     # has enough evidence. Missing samples cannot demote a newcomer.
@@ -139,7 +189,7 @@ def compare(candidates, mode, history, cutoff, config, viewer, lookup):
     prefer = config.get("prefer_partnership", False)
 
     def priority(row):
-        relationship = {"established": 0, "positive": 1, "new": 2, "low": 3}
+        relationship = {"established": 0, "positive": 1, "responded": 2, "new": 2, "low": 3}
         if graded:
             speed = {"active": 0, "normal": 1, "unknown": 1, "slow": 2}[row["level"]]
         else:

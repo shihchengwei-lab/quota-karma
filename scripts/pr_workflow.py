@@ -18,6 +18,7 @@ import planning
 import review_value
 import project_evidence
 import selection_handoff
+from case_views import finding_summary
 from finding_evidence import required_text
 from github_pr import PullRequest
 import publication
@@ -200,7 +201,7 @@ def run(args):
         case = store.case(url)
         if case is None:
             raise ValueError("No existing review for this PR.")
-        return case
+        return dict(case, current_findings=finding_summary(case))
     if action == "plan-revise":
         return store.revise_plan(url, ws.read_json(args.plan))
     if action == "materials":
@@ -226,8 +227,12 @@ def run(args):
         report = ws.read_json(args.report)
         feedback.before_draft(report, "pr")
         session = store.active(url)
-        finding = store.add_finding(url, args.slice, args.result, args.obligation, report=report, channel="technical")
-        return dict(finding, first_report=feedback.first_report(ws, report, session=session))
+        finding = store.add_finding(url, args.slice, args.result, args.obligation, report=report, channel="technical",
+                                    revises=args.revises, previous_session=args.previous_session,
+                                    distinct=args.distinct, basis=args.basis)
+        lineage = next(item for item in finding_summary(store.case(url))
+                       if item["session"] == session["id"] and item["current_id"] == finding["id"])
+        return dict(finding, lineage=lineage, first_report=feedback.first_report(ws, report, session=session))
     if action == "refer":
         store.triage_no_finding(url, args.slice, args.result, basis="No public handling.", referred=True)
         return {"action": "Use the official private reporting channel. Do not post publicly."}
@@ -330,7 +335,13 @@ def parser():
                           help="Deadline for one review in seconds (default: %(default)s).")
     step("ingest", "slice", "bundle", "result", "settlements")
     step("supplement", "slice", "result", "report")
-    step("finding", "slice", "result", "report").add_argument("--obligation", action="append", required=True)
+    finding = step("finding", "slice", "result", "report")
+    finding.add_argument("--obligation", action="append", required=True)
+    relation = finding.add_mutually_exclusive_group()
+    relation.add_argument("--revises", metavar="ID", help="Current observation replaced by this version.")
+    relation.add_argument("--distinct", action="store_true", help="Record a separate problem on the same PR.")
+    finding.add_argument("--basis", help="Explain why this is the same or a separate finding.")
+    finding.add_argument("--previous-session", help="Use with --revises across PR revisions.")
     step("refer", "slice", "result")
     step("no-finding", "slice", "result", "basis")
     step("dispose", "finding").add_argument("--disposition", required=True,

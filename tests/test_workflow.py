@@ -299,11 +299,11 @@ class WorkflowTest(unittest.TestCase):
             "comment": {"snippet": SNIPPET, "draft": BODY},
         }
 
-    def finding(self, report, name="report.json", *, plan=True):
+    def finding(self, report, name="report.json", *, plan=True, flags=()):
         before = "before-" + name
         self.ws.create_json(before, {k: v for k, v in report.items() if k != "comment"})
         record = self.call("finding", "--slice", "count", "--result", self.result,
-                           "--obligation", "count:success", "--report", before)
+                           "--obligation", "count:success", "--report", before, *flags)
         self.find = ["--finding", record["id"]]
         if plan:
             self.assertEqual("pr_comment", record["first_report"]["decision"])
@@ -331,7 +331,8 @@ class WorkflowTest(unittest.TestCase):
         ids, args = [], []
         for name, report in (("first.json", one), ("second.json", two)):
             report["comment"]["draft"] = draft
-            fid = self.finding(report, name)["id"]
+            flags = ("--distinct", "--basis", "The empty input has a different failure.") if ids else ()
+            fid = self.finding(report, name, flags=flags)["id"]
             ids.append(fid)
             args.extend(["--finding", fid, "--report", name])
         prepared = self.call("prepare", *args)
@@ -365,6 +366,55 @@ class WorkflowTest(unittest.TestCase):
         self.assert_sent(draft)
         self.assertEqual("completed", self.call("status")["review"]["sessions"][0]["status"]["kind"])
         self.assertEqual(1, statistics(load_registry(self.ws))["commented"])
+
+    def test_revision_retires_whole_approval_but_preserves_exact_artifact(self):
+        ids, draft = self.combined()
+        before = ReviewStore(self.ws).active(PR)
+        previous = before["comments"][0]
+        report = dict(self.report(), attribution_basis="A smaller control explains the observed double count.")
+        updated = self.finding(report, "revised.json",
+                               flags=("--revises", ids[0], "--basis", "Same row, stronger control."))
+        self.assertEqual((ids[0], updated["id"], 2), tuple(updated["lineage"][k]
+                         for k in ("root_id", "current_id", "versions")))
+        self.assertEqual(2, len(self.call("status")["current_findings"]))
+        for fid in ids:
+            with self.assertRaises(ValueError):
+                self.call("publish", "--finding", fid)
+            with self.assertRaises(ValueError):
+                self.call("approve", "--finding", fid, "--prepared", previous["artifact"]["id"],
+                          "--user-event", "Old text")
+        with self.assertRaisesRegex(ValueError, "current version"):
+            self.call("prepare", "--finding", ids[0], "--report", "first.json")
+        with self.assertRaisesRegex(ValueError, "current version"):
+            self.call("dispose", "--finding", ids[0], "--disposition", "withdrawn")
+        with self.assertRaisesRegex(ValueError, "current version"):
+            self.call("record-comment", *self.message(), "--finding", ids[0])
+        self.snapshot["discussion"].clear()
+        self.call("dispose", "--finding", ids[1], "--disposition", "kept_private")
+        prepared = self.call("prepare", "--finding", updated["id"], "--report", "revised.json")
+        self.assertFalse(prepared["approved"])
+        with self.assertRaisesRegex(ValueError, "approval"):
+            self.call("publish", "--finding", updated["id"])
+        self.call("dispose", "--finding", updated["id"], "--disposition", "kept_private")
+        after = ReviewStore(self.ws).current(PR)
+        self.assertEqual("completed", after["status"]["kind"])
+        self.assertEqual([previous], after["comments"])
+        self.assertEqual(draft, previous["artifact"]["draft"])
+        self.assertEqual(before["calls"], after["calls"])
+        self.assertEqual(2, statistics(load_registry(self.ws))["technical_findings"])
+        self.assertEqual(0, statistics(load_registry(self.ws))["commented"])
+        self.post.assert_not_called()
+
+    def test_pending_delivery_cannot_be_revised(self):
+        self.prepare()
+        self.post.side_effect = subprocess.TimeoutExpired("fake", 1)
+        with self.assertRaisesRegex(ValueError, "reconcile"):
+            self.call("publish", *self.find)
+        original = self.ws.registry.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Reconcile"):
+            self.technical("revised", confirmed=True, flags=("--revises", self.find[1], "--basis", "Control"))
+        self.assertEqual(original, self.ws.registry.read_bytes())
+        self.post.assert_called_once()
 
     def test_changed_second_receipt_or_membership_blocks_shared_approval(self):
         ids, _ = self.combined()
@@ -871,7 +921,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(url, restored["comments"][0]["publication"]["url"])
         self.assert_sent(DRAFT)
 
-    def technical(self, name="observation", *, trigger="Count a single row", confirmed=False):
+    def technical(self, name="observation", *, trigger="Count a single row", confirmed=False, flags=()):
         report = self.report()
         for field in ("comment", "policy", "discussion_digest", "discussion_check", "why_comment"):
             del report[field]
@@ -881,7 +931,7 @@ class WorkflowTest(unittest.TestCase):
         report["trigger"] = trigger
         self.ws.create_json(name + ".json", report)
         return self.call("finding", "--slice", "count", "--result", self.result,
-                         "--obligation", "count:success", "--report", name + ".json")
+                         "--obligation", "count:success", "--report", name + ".json", *flags)
 
     def message(self, *, key="comment:7", fragment="issuecomment-7", author="Reviewer", body="My observations"):
         url = PR + "#" + fragment
@@ -918,7 +968,8 @@ class WorkflowTest(unittest.TestCase):
         one = self.finding(self.report())
         self.assertEqual(self.report()["why_comment"], one["first_report"]["reason"])
         report = dict(self.report(), trigger="Another input", attribution="pre_existing")
-        other = self.finding(report, "other.json", plan=False)
+        other = self.finding(report, "other.json", plan=False,
+                             flags=("--distinct", "--basis", "Separate failure on the base."))
         self.assertEqual("assess_issue", other["first_report"]["decision"])
         with self.assertRaisesRegex(ValueError, "No PR draft"):
             self.call("prepare", "--finding", one["id"], "--report", "report.json",
@@ -981,7 +1032,7 @@ class WorkflowTest(unittest.TestCase):
         first = self.finding(self.report())
         second = self.report()
         second.update(trigger="Another input", brief=dict(second["brief"], reader="maintainers"))
-        other = self.finding(second, "second.json")
+        other = self.finding(second, "second.json", flags=("--distinct", "--basis", "Independent input."))
         with self.assertRaisesRegex(ValueError, "same reader"):
             self.call("prepare", "--finding", first["id"], "--report", "report.json",
                       "--finding", other["id"], "--report", "second.json")
@@ -1098,7 +1149,8 @@ class WorkflowTest(unittest.TestCase):
         self.grant["policy"] = dict(POLICY, comment="blocked")
         self.review("--direct")
         one = self.technical()["id"]
-        two = self.technical("second", trigger="Read the second row")["id"]
+        two = self.technical("second", trigger="Read the second row",
+                             flags=("--distinct", "--basis", "Different row."))["id"]
         args = self.message() + ["--finding", one, "--finding", two, "--close"]
         record = self.call("record-comment", *args)
         self.assertEqual(sorted([one, two]), record["finding_ids"])
@@ -1167,7 +1219,8 @@ class WorkflowTest(unittest.TestCase):
     def test_manual_comment_does_not_silently_resolve_other_findings(self):
         self.review()
         one = self.technical()["id"]
-        two = self.technical("other", trigger="Independent case")["id"]
+        two = self.technical("other", trigger="Independent case",
+                             flags=("--distinct", "--basis", "Separate failure."))["id"]
         args = self.message() + ["--finding", one]
         with self.assertRaisesRegex(ValueError, "remaining review"):
             self.call("record-comment", *args, "--close")
@@ -1280,7 +1333,8 @@ class WorkflowTest(unittest.TestCase):
                 draft = f"{SNIPPET}\nExpected {expected}, got {observed}."
                 report["comment"]["draft"] = draft
                 file = f"counts-{expected}.json"
-                finding = self.finding(report, file)
+                flags = ("--distinct", "--basis", "Opposite direction of error.") if expected else ()
+                finding = self.finding(report, file, flags=flags)
                 saved = self.call("status")["review"]["sessions"][0]["findings"][-1]
                 self.assertEqual({"expected": expected, "result": observed}, saved["evidence"]["verification"])
                 self.assertIs(type(saved["evidence"]["verification"]["expected"]), int)

@@ -8,9 +8,9 @@ from unittest.mock import patch
 from value_fixture import value
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from adoption import DEFAULT, compare, instant, partnership, responses
+from adoption import DEFAULT, compare, cooperation, instant, partnership, responses
 from review_cases import initialize
-from shortlist import run
+from shortlist import cooperation_history, run
 
 NOW = instant("2026-12-20T00:00:00Z")
 ROOT = "https://github.com/example/lib/"
@@ -82,6 +82,53 @@ class AdoptionTests(unittest.TestCase):
         custom = dict(DEFAULT, submit=[["performance", "correctness"], ["tests"], ["example"]])
         order = compare(data, "submit", [], NOW, custom, "me", lambda *_: dict(nodes=[]))
         self.assertEqual([r["kind"] for r in order], ["performance","correctness","tests","example"])
+
+    def test_response_without_adoption_does_not_promote_a_new_task(self):
+        items = [dict(candidate=f"https://github.com/{owner}/lib/pull/8", author="writer")
+                 for owner in ("first", "example")]
+        for action, fix, label in (("reproduced", "not_applicable", "responded"),
+                                   ("reproduced", "merged", "responded"),
+                                   ("acknowledged", "proposed", "responded"),
+                                   ("acted", "proposed", "responded"),
+                                   ("acted", "committed", "positive"), ("fixed", "unknown", "positive")):
+            life = dict(author_action=action, fix_status=fix, pr_responsibility="accepted")
+            cases = [dict(pr_url=ROOT+"pull/2", lifecycle=life)]
+            history = cooperation_history(cases, [], NOW)
+            self.assertEqual(action, history[0]["result"])
+            for prefer in (False, True):
+                with self.subTest(action=action, fix=fix, prefer=prefer):
+                    rows = compare(items, "review", history, NOW, dict(DEFAULT, prefer_partnership=prefer),
+                                   "me", lambda *_: dict(nodes=[]))
+                    self.assertEqual(items[int(prefer and label == "positive")]["candidate"], rows[0]["candidate"])
+                    row = next(item for item in rows if item["candidate"] == items[1]["candidate"])
+                    self.assertEqual(label, row["partnership"])
+                    self.assertEqual(int(action == "reproduced"), row["cooperation"]["reproduced_only"])
+                    self.assertEqual(0, row["sample"])
+                    self.assertIsNone(row["percent"])
+
+    def test_request_is_task_specific_and_a_pr_counts_once(self):
+        for mode in ("submit", "review"):
+            event = dict(url=ROOT+"pull/1", mode=mode, result="requested", at=NOW.isoformat())
+            history = [event, dict(event, url=ROOT+"pull/2")]
+            result = cooperation(history, mode, "example/lib", NOW)
+            self.assertEqual(("new", 2, 0), (result["partnership"], result["cooperation"]["requests"],
+                                            result["cooperation"]["adopted"]))
+            history.extend(dict(event, url=ROOT+path, result="accepted")
+                           for path in ("pull/1/", "pull/1#issuecomment-1", "pull/1?view=1"))
+            self.assertEqual("positive", partnership(history, mode, "example/lib", NOW))
+            history.append(dict(event, url=ROOT+"pull/2", result="accepted"))
+            self.assertEqual("established", partnership(history, mode, "example/lib", NOW))
+
+    def test_later_reply_removes_silence_without_adding_an_adoption(self):
+        silent = [dict(url=ROOT+f"pull/{k}", mode="review", result="silent", at=(NOW-timedelta(days=30)).isoformat())
+                  for k in (1, 2)]
+        self.assertEqual("low", partnership(silent, "review", "example/lib", NOW))
+        reply = dict(silent[0], result="reproduced", at=NOW.isoformat())
+        for history in (silent+[reply], [reply]+silent):
+            result = cooperation(history, "review", "example/lib", NOW)
+            self.assertEqual(1, result["cooperation"]["silent_30d"])
+            self.assertEqual("responded", result["partnership"])
+            self.assertEqual(0, result["cooperation"]["adopted"])
 
     def paired(self):
         temp = TemporaryDirectory()

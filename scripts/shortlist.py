@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 import contact_limits
 import review_value
-from adoption import DEFAULT, compare
+from adoption import DEFAULT, compare, instant
+from case_views import finding_groups
 from planning import plan
 from response_sample import sample
 from workspace import Workspace
@@ -94,7 +95,7 @@ def finalist(mode, row, item):
             raise ValueError(f"Choose {key} from {options}")
     return dict(mode=mode, candidate=row["candidate"], benefit=text(item, "benefit"),
                 simplest=text(item, "simplest"), basis=text(item, "basis"),
-                response=row["level"], partnership=row["partnership"], **facts)
+                response=row["level"], partnership=row["partnership"], cooperation=row["cooperation"], **facts)
 
 
 def choose(finalists, config, tie=None):
@@ -120,6 +121,37 @@ def choose(finalists, config, tie=None):
                 alternative=next(f["candidate"] for f in finalists if f["candidate"] != tie["candidate"]))
 
 
+def cooperation_history(cases, records, cutoff):
+    """Scope only explicitly attributed responses. Never spread a PR outcome to its findings."""
+    by_pr = {}
+    history = []
+    for case in cases:
+        life = case.get("lifecycle") or {}
+        if life.get("author_action") in ("acknowledged", "reproduced", "acted", "fixed"):
+            history.append(dict(mode="review", url=case["pr_url"], at=cutoff.isoformat(),
+                                result=life["author_action"], fix_status=life.get("fix_status", "")))
+        by_pr[target(case["pr_url"])[0]] = case
+    roots = {}
+    for entry in records:
+        item = dict(entry)
+        if instant(item["at"]) > cutoff:
+            continue
+        if "root" in item:
+            raise ValueError("A finding root is derived from its recorded revisions.")
+        if "session_id" in item or "finding_id" in item:
+            key, kind = target(item["url"])
+            if key not in roots:
+                roots[key] = {(sid, finding["id"]): root
+                              for root, versions in finding_groups(by_pr.get(key, {})).items()
+                              for sid, finding in versions}
+            root = roots[key].get((item.get("session_id"), item.get("finding_id")))
+            if not root or kind != "pull" or item["mode"] != "review":
+                raise ValueError("Use the reviewed PR, session and finding for a scoped response.")
+            item["root"] = root
+        history.append(item)
+    return history
+
+
 def run(ws, batch, fetch):
     config = settings(ws)
     cases = ws.read_json("review-cases.json")["cases"]
@@ -142,13 +174,8 @@ def run(ws, batch, fetch):
     fresh = not cases and not ws.path("commitments.json").exists()
     entries = [] if fresh else ws.read_json("commitments.json")
     cutoff = datetime.now(timezone.utc)
-    history = ws.read_json(config["history"]) if config.get("history") else []
     # Current lifecycle facts are only used in live comparisons, never backdated.
-    for case in cases:
-        life = case.get("lifecycle") or {}
-        if life.get("author_action") in ("fixed", "acted", "reproduced"):
-            history.append(dict(mode="review", url=case["pr_url"],
-                                at=cutoff.isoformat(), result="accepted"))
+    history = cooperation_history(cases, ws.read_json(config["history"]) if config.get("history") else [], cutoff)
     viewer = batch["viewer"]
     groups = {}
     for activity, pool in pools.items():
@@ -197,4 +224,5 @@ if __name__ == "__main__":
         for group in result.get("pools", {"single": result}).values():
             for row in group["order"]:
                 row.pop("evidence")
+                row.pop("history_evidence")
     print(json.dumps(result, ensure_ascii=False, indent=2))

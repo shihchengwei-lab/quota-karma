@@ -44,10 +44,12 @@ Ask for the next contribution and Codex will explore both issues you could fix a
 | “I use this project every day. Can I help review a PR with AI?” | Share the project link. Codex checks the rules for private AI-assisted review and public comments separately before suggesting a PR. |
 | “Review this PR.” | Supply a link. Codex checks the project rules, prior discussion and review cost. |
 | “Show me the smallest example that fails.” | Compare the same input before and after the change and explain the expected result. |
+| “Is this another problem or better evidence for the same one?” | Codex compares the cause and the fix. [Linked revisions](scripts/README.md#finding-revisions) count once and keep each version of the evidence. |
 | “What would prove this finding wrong?” | Codex looks for a missing assumption, a counterexample or a test that could rule it out. |
 | “Keep this finding private.” | Save the evidence in your workspace without drafting or posting a comment. |
 | “I posted it myself. Close the review.” | Codex verifies your message on GitHub and archives the review once no work remains. |
 | “Has anyone replied?” | Check the relevant discussions and identify who needs to act next. |
+| “Did the author use our suggestion?” | Check the [evidence for adoption](docs/statistics.md#counting-rules). Reproducing the problem alone earns no preference for future work. |
 
 ## How It Works
 

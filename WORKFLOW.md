@@ -50,6 +50,8 @@ One finding can make a whole answer appear settled. Before an action could compl
 
 After checking the claims, [classify each result](scripts/README.md#one-pr-at-a-time). Use `no-finding` only when no finding remains and no question about that result is pending. Save the rerunnable example and [record each observation](scripts/README.md#findings-and-comments) privately.
 
+Check `status` before adding to an existing PR. Compare the new observation with [current findings](scripts/README.md#finding-revisions), including those from earlier revisions. Record the relationship from the evidence. If it remains unclear, resolve it before counting a new problem. Explain which findings changed and which are new.
+
 In the first report to the user, apply the [usefulness criteria](SPEC.md#filtering-for-usefulness) using the [first report](scripts/README.md#first-report) from `finding` or `no-finding`. For a static concern or changed judgment, use `assess-comment`. Explain any disagreement with arc9 that affects the decision. Continue with independent questions. Route a worthwhile existing problem to [issue assessment](WORKFLOW-issue.md) without drafting a PR comment.
 
 <a name="4-verify-and-obtain-approval"></a>
@@ -67,6 +69,8 @@ For a new message, recheck permission, usefulness and duplicates for each point.
 Show the full text and destination. After explicit approval, refresh the target, discussion and related fixes. Recheck [current project policy](SPEC.md#reusing-project-evidence), disclosure, duplicates and [value](SPEC.md#filtering-for-usefulness) for each point before sending. Stop if any check fails. Run the [delivery checks](scripts/README.md#one-pr-at-a-time). Send only if they pass, then confirm delivery.
 
 ## 5. Finish and follow up
+
+Classify the author's response using the [counting rules](docs/statistics.md#counting-rules). Check the particular change before crediting adoption. If one comment covers several findings, assign responses only where the evidence identifies the finding.
 
 Apply the [closure criteria](SPEC.md#close-the-review). [Check the whole answer](#check-the-whole-answer), record remaining [dispositions](scripts/README.md#one-pr-at-a-time) and check completion. Update the registry and rebuild the lists. Preserve user files and evidence needed by open questions. Stop after this PR.
 

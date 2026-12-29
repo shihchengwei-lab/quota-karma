@@ -4,7 +4,7 @@
 <a name="release-acceptance"></a>
 <a name="release-materials"></a>
 
-**v0.7.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
+**v0.8.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
 
 ## Scope
 
@@ -82,6 +82,8 @@ For [general discovery](strategies/default.md) without a domain preference, comp
 
 Judge human engagement from comparable external submissions, including unanswered ones. Stars, activity elsewhere and bot comments cannot identify the next reviewer. Credit only demonstrated automation savings and account for human ownership after merge.
 
+Keep a reply, a reproduction and [adoption](docs/statistics.md#counting-rules) distinct. Credit a repository at most once per PR and activity for demonstrated adoption. Count only the request itself as invited work. Its priority never transfers to a new candidate. The private strategy decides whether cooperation affects ranking.
+
 When no candidate qualifies, explain why and stop. Users may adjust languages, domains, inclusions, exclusions, stars, size, change type, tooling, candidate count and ordering. Ship [general](strategies/default.md) and [opt-in high-leverage](strategies/high-leverage.md) discovery. Neither strategy uses P1/P2 labels or a risk matrix.
 
 ## One review, one authorization
@@ -146,6 +148,8 @@ Separate urgency from the value of investigating and of speaking. Repetition and
 ### When evidence changes
 
 Reassess decisions affected by the change. Preserve evidence with its original date and revision. All publication checks still apply.
+
+One technical problem can have [several versions of evidence](scripts/README.md#finding-revisions). Before adding another observation on the PR, identify the version it replaces or explain the independent problem. Use the trigger, cause and corrective action to make this judgment. Shared wording, source or comment alone cannot establish identity. Report the current count and identify any newly discovered problem and its source. Keep prior evidence and approvals attached to the exact versions they covered.
 
 Carry [verified selection facts](scripts/README.md#selection-evidence) into planning only while their sources hold. At review startup compare both PR revisions, the complete change inventory, discussion and related PRs with the checked selection. Resolve differences before opening a session. New evidence can qualify or overturn an earlier fact even when its cited text is unchanged. Selection facts never satisfy review obligations, replace current eligibility or workload checks, or grant consent.
 

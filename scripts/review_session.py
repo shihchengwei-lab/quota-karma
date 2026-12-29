@@ -13,15 +13,16 @@ from typing import Any
 import disclosure
 from workspace import Workspace, REGISTRY, as_json
 from case_views import (_review_sessions, _session, public_comments, check_view_targets,
-                        formal_comments, pending_publications, private_referral_only, refresh_views)
+                        formal_comments, pending_publications, private_referral_only, refresh_views,
+                        current_findings, retired_draft, superseded_ids)
 from arc9_bridge import validate_timeout
-from finding_evidence import technical_evidence
+from finding_evidence import required_text, technical_evidence
 from review_policy import require_policy, require_public_policy
 from materials_contract import CONTRACT_VERSION, canonical_bytes as material_bytes, materials_sha256
 
 
 SCHEMA_VERSION = 3
-WORKFLOW_VERSION = "2.4"
+WORKFLOW_VERSION = "2.5"
 SESSION_SCHEMA_VERSION = 2
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PR_URL = re.compile(
@@ -195,6 +196,55 @@ def _finding_identity(finding: dict[str, Any]) -> dict[str, Any]:
     return {"source": finding["source"], "report_digest": finding["report_digest"], "channel": finding["channel"]}
 
 
+def _validate_revisions(sessions):
+    """Every edge points forward within one PR. A version has at most one predecessor and successor."""
+    older, newer, known = set(), set(), {}
+    for session in sessions:
+        sid = session["id"]
+        for finding in session["findings"]:
+            if finding["channel"] == "technical":
+                key = (sid, finding["id"])
+                if key in known:
+                    raise ValueError("Ambiguous finding reference.")
+                known[key] = (len(known), finding)
+        if "finding_revisions" not in session:
+            continue
+        links = session["finding_revisions"]
+        if not isinstance(links, list) or not links:
+            raise ValueError("Expected a nonempty list of finding revisions.")
+        for link in links:
+            previous = (link["previous_session"], link["previous"])
+            current = (sid, link["current"])
+            if (previous not in known or current not in known or known[previous][0] >= known[current][0]
+                    or previous in older or current in newer):
+                raise ValueError("Expected one later version of a technical finding in this PR.")
+            if previous[0] == sid:
+                state = known[previous][1].get("state", {})
+                if (state.get("kind") in {"published", "publication_unknown", "legacy_published", "legacy_publication_unknown"}
+                        or state.get("disposition") == "handled_by_reviewer"):
+                    raise ValueError("Cannot revise a delivered or pending finding in place.")
+            for field in ("basis", "at"):
+                required_text(link, field)
+            body = {k: v for k, v in link.items() if k != "id"}
+            if link["id"] != digest([sid, body]):
+                raise ValueError("Changed finding revision.")
+            older.add(previous)
+            newer.add(current)
+
+
+def _with_revision(case, session, previous_session, previous, current, basis):
+    """Validate the complete chain before changing the stored observations."""
+    if not isinstance(basis, str) or not basis.strip():
+        raise ValueError("Explain why these versions describe one finding.")
+    record = dict(previous_session=previous_session, previous=previous, current=current,
+                  basis=basis.strip(), at=datetime.now(timezone.utc).isoformat())
+    link = dict(id=digest([session["id"], record]), **record)
+    links = [*session.get("finding_revisions", []), link]
+    candidate = dict(session, finding_revisions=links)
+    _validate_revisions([candidate if s["id"] == session["id"] else s for s in _review_sessions(case)])
+    return links
+
+
 def _matches_report(finding: dict, report: dict, url: str, session: dict) -> bool:
     # Pre-existing public records pinned the full report, including the draft.
     if finding["channel"] == "technical":
@@ -293,6 +343,7 @@ def _obligation_view(part: dict) -> list[dict]:
 
 
 def _triage_view(session: dict, result: dict) -> dict:
+    # The result owns the original observation references, even when a later result revises one.
     ids = sorted(f["id"] for f in session["findings"] if f["source"]["result_id"] == result["id"])
     decision = result.get("triage", {})
     if decision.get("kind") == "no_finding":
@@ -358,7 +409,7 @@ def _pending(session: dict, *, settling: tuple[str, ...] = ()) -> list[str]:
     for comment in session.get("comments", []):
         if comment["kind"] in {"published", "manual"}:
             resolved.update(comment["finding_ids"])
-    pending.extend(item["id"] for item in session["findings"]
+    pending.extend(item["id"] for item in current_findings(session)
                    if item.get("state", {}).get("kind", "open") in OPEN_FINDING_STATES
                    and item["id"] not in resolved)
     return pending
@@ -508,10 +559,12 @@ def _validate_session(session: dict[str, Any], pr_url: str) -> list[str]:
 
 
 def _delivery(session, fid):
+    if fid in superseded_ids(session):
+        raise ValueError("Use the current version of this finding.")
     for ids, state in formal_comments(session):
         if fid in ids:
             return state
-    return next((c for c in session.get("comments", []) if fid in c["finding_ids"]), None)
+    return next((c for c in session.get("comments", []) if c["kind"] == "manual" and fid in c["finding_ids"]), None)
 
 
 def _discard_drafts(session, ids):
@@ -521,8 +574,9 @@ def _discard_drafts(session, ids):
         if finding.get("state", {}).get("kind") in {"prepared", "approved", "legacy_prepared_unapproved"}:
             finding["state"] = {"kind": "open"}
     if "comments" in session:
+        retired = superseded_ids(session)
         session["comments"] = [c for c in session["comments"]
-                               if c["kind"] not in {"prepared", "approved"}
+                               if retired_draft(c, retired) or c["kind"] not in {"prepared", "approved"}
                                or set(ids).isdisjoint(c["finding_ids"])]
 
 
@@ -556,16 +610,24 @@ def _validate_comments(session, pr_url):
     if not isinstance(session["comments"], list):
         raise ValueError("Expected a comment list")
     claimed = set()
+    retired = superseded_ids(session)
     manual = {fid for c in session["comments"] if c["kind"] == "manual" for fid in c["finding_ids"]}
     for comment in session["comments"]:
         ids, kind = comment["finding_ids"], comment["kind"]
         if not isinstance(ids, list) or len(set(ids)) != len(ids):
             raise ValueError("Invalid comment references")
+        archived = retired_draft(comment, retired)
+        if not archived and not retired.isdisjoint(ids):
+            raise ValueError("A delivered or pending message cannot refer to a superseded version.")
         for fid in ids:
             finding = _finding(session, fid)
             state = finding.get("state", {})
             if finding["channel"] == "private_security":
                 raise ValueError("Private finding in public comment")
+            if archived:
+                if finding["channel"] != "technical":
+                    raise ValueError("Expected technical evidence for a previous draft.")
+                continue
             if kind == "manual" and state.get("disposition") in {"kept_private", "handled_by_reviewer"}:
                 continue
             if state.get("kind", "open") != "open" or fid in claimed:
@@ -649,7 +711,8 @@ def _validate_manual_comments(case: dict) -> None:
             raise ValueError("Invalid finding list for manual comment")
         for fid in ids:
             finding = _finding(session, fid)
-            if finding["channel"] == "private_security" or finding["state"]["kind"] != "disposed":
+            if (fid in superseded_ids(session) or finding["channel"] == "private_security"
+                    or finding["state"]["kind"] != "disposed"):
                 raise ValueError("Comment does not match a reviewer-handled finding")
             linked.add((session["id"], fid))
     if linked != handled:
@@ -658,8 +721,8 @@ def _validate_manual_comments(case: dict) -> None:
 
 def validate_registry(data: Any) -> list[dict[str, str]]:
     if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION \
-            or data.get("workflow_version") not in {"2.2", "2.3", WORKFLOW_VERSION}:
-        return [{"field": "schema_version", "message": "Expected registry schema 3 and workflow 2.2, 2.3 or 2.4"}]
+            or data.get("workflow_version") not in {"2.2", "2.3", "2.4", WORKFLOW_VERSION}:
+        return [{"field": "schema_version", "message": "Expected registry schema 3 and workflow 2.2 through 2.5"}]
     if type(data.get("generation", 0)) is not int or data.get("generation", 0) < 0:
         return [{"field": "generation", "message": "Expected a nonnegative integer"}]
     cases = data.get("cases")
@@ -691,9 +754,11 @@ def validate_registry(data: Any) -> list[dict[str, str]]:
                 try:
                     if "comments" in session and data["workflow_version"] == "2.2":
                         raise ValueError("Session comments require workflow 2.3")
-                    if data["workflow_version"] != WORKFLOW_VERSION and any(
+                    if data["workflow_version"] in {"2.2", "2.3"} and any(
                             "runtime_evidence" in part for part in session["slices"]):
                         raise ValueError("Runtime evidence requires workflow 2.4")
+                    if "finding_revisions" in session and data["workflow_version"] != WORKFLOW_VERSION:
+                        raise ValueError("Finding revisions require workflow 2.5")
                     messages = _validate_session(session, key)
                 except (KeyError, TypeError, ValueError, AttributeError) as exc:
                     messages = [f"Invalid session record: {exc}"]
@@ -702,6 +767,7 @@ def validate_registry(data: Any) -> list[dict[str, str]]:
             if len(issues) != prior_count:
                 continue
             try:
+                _validate_revisions(sessions)
                 expected_stop = _stop_view(_session(case)["status"])
                 if case.get("stop") != expected_stop:
                     issues.append({"field": f"{prefix}.stop", "message": "Stop does not match current session"})
@@ -821,6 +887,8 @@ class ReviewStore:
 
     def save(self) -> None:
         output = self.data
+        if any("finding_revisions" in s for case in output["cases"] for s in _review_sessions(case)):
+            output["workflow_version"] = WORKFLOW_VERSION
         if output["workflow_version"] == "2.2" and any(
                 "comments" in s for case in output["cases"] for s in _review_sessions(case)):
             output["workflow_version"] = "2.3"
@@ -1137,7 +1205,8 @@ class ReviewStore:
         updated = [*events, event]
         _obligation_view({**part, "runtime_evidence": updated})
         part["runtime_evidence"] = updated
-        self._data["workflow_version"] = WORKFLOW_VERSION
+        if self._data["workflow_version"] in {"2.2", "2.3"}:
+            self._data["workflow_version"] = "2.4"
         self.save()
         return deepcopy(event)
 
@@ -1157,7 +1226,8 @@ class ReviewStore:
         return result
 
     def add_finding(self, pr_url: str, slice_id: str, result_id: str, obligation_ids: list[str],
-                    *, report: dict[str, Any], channel: str) -> dict[str, Any]:
+                    *, report: dict[str, Any], channel: str, revises=None, previous_session=None,
+                    distinct=False, basis=None) -> dict[str, Any]:
         if channel not in {"technical", "public"}:
             raise ValueError("Stop and consult the official private reporting channel.")
         session = self._active(pr_url)
@@ -1178,16 +1248,74 @@ class ReviewStore:
         if channel == "technical":
             finding["evidence"] = deepcopy(report)
         existing = next((item for item in session["findings"] if item["id"] == finding["id"]), None)
-        if existing is None:
-            if channel == "public" and "authorization" in session:
-                raise ValueError("Record a technical observation before drafting a new comment.")
-            if channel == "technical":
-                session.setdefault("comments", [])
-                del finding["state"]
-            session["findings"].append(finding)
-            self.save()
-            return deepcopy(finding)
-        return deepcopy(existing)
+        if previous_session is not None and (not previous_session or revises is None):
+            raise ValueError("Use --previous-session with --revises.")
+        previous_session = previous_session or session["id"]
+        if revises is not None and distinct:
+            raise ValueError("Choose either a new finding or a revision.")
+        if revises is not None or distinct:
+            if channel != "technical" or not isinstance(basis, str) or not basis.strip():
+                raise ValueError("Provide a basis for the new finding or revision.")
+            basis = basis.strip()
+        elif basis is not None:
+            raise ValueError("Use --basis with --distinct or --revises.")
+        if existing is not None:
+            if existing["id"] in superseded_ids(session):
+                raise ValueError("Use the current version of this finding.")
+            if revises is not None and not any(
+                    link["previous_session"] == previous_session and link["previous"] == revises
+                    and link["current"] == existing["id"] and link["basis"] == basis
+                    for link in session.get("finding_revisions", [])):
+                raise ValueError("This observation already belongs to a finding.")
+            if distinct and existing.get("distinct_basis") != basis:
+                raise ValueError("This observation already belongs to a finding.")
+            return deepcopy(existing)
+        if channel == "public" and "authorization" in session:
+            raise ValueError("Record a technical observation before drafting a new comment.")
+        if channel == "technical":
+            if revises is not None:
+                case = self._case(pr_url)
+                if pending_publications(case):
+                    raise ValueError("Reconcile the pending publication before revising.")
+                if previous_session == session["id"]:
+                    delivery = _delivery(session, revises)
+                    if delivery and delivery["kind"] not in {"prepared", "approved"}:
+                        raise ValueError("Cannot revise a delivered finding in place.")
+                candidate = dict(session, findings=[*session["findings"], finding])
+                session["finding_revisions"] = _with_revision(
+                    case, candidate, previous_session, revises, finding["id"], basis)
+            elif distinct:
+                finding["distinct_basis"] = basis
+            elif any(f["channel"] == "technical" for s in _review_sessions(self._case(pr_url)) for f in s["findings"]):
+                raise ValueError("Inspect status. Use --revises ID or --distinct with --basis for this PR.")
+            finding["recorded_at"] = datetime.now(timezone.utc).isoformat()
+            session.setdefault("comments", [])
+            del finding["state"]
+        session["findings"].append(finding)
+        self.save()
+        return deepcopy(finding)
+
+    def link_revision(self, pr_url, session_id, previous, current, basis, previous_session=None):
+        """Classify two existing records without rewriting either or reopening the review."""
+        case = self._case(pr_url)
+        session = _session(case, session_id)
+        if not session_id or session["status"]["kind"] != "completed" or pending_publications(case):
+            raise ValueError("Select a completed session with no pending delivery.")
+        if not isinstance(basis, str) or not basis.strip() or previous_session == "":
+            raise ValueError("Supply the original session and explain the revision.")
+        previous_session = previous_session or session_id
+        for link in session.get("finding_revisions", []):
+            if (link["previous_session"] == previous_session and link["previous"] == previous
+                    and link["current"] == current and link["basis"] == basis.strip()):
+                return deepcopy(link)
+        if previous_session == session_id:
+            old = _finding(session, previous)
+            if (old.get("state", {}).get("disposition") not in {"withdrawn", "kept_private"}
+                    or _delivery(session, previous)):
+                raise ValueError("Only a private or withdrawn predecessor can be linked retrospectively.")
+        session["finding_revisions"] = _with_revision(case, session, previous_session, previous, current, basis)
+        self.save()
+        return deepcopy(session["finding_revisions"][-1])
 
     def check_preparation(self, pr_url: str, finding_id: str, report: dict) -> dict:
         return deepcopy(self._check_preparation(pr_url, finding_id, report))
@@ -1427,7 +1555,7 @@ class ReviewStore:
         session["status"] = {"kind": "reviewing"}
         self.save()
         return {"session_id": expected_id, "status": session["status"]["kind"],
-                "findings": len(session["findings"]), "calls_used": len(session.get("calls", []))}
+                "findings": len(current_findings(session)), "calls_used": len(session.get("calls", []))}
 
     def user_stop(self, pr_url: str, *, reason: str) -> dict[str, Any]:
         session = self._active(pr_url)

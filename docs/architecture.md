@@ -93,6 +93,8 @@ Check compatibility before switching cores. A registry with a completed slice th
 
 A technical finding pins the observed discrepancy and its supporting obligations. Its identity excludes the draft and publication decisions. Store a private disposition when appropriate. Session comments reference findings. One approval covers the ordered references, full text, policy, discussion snapshot and each replay recipe and receipt. Rerun every check before sending. A manual comment records verified delivery without implying tool approval or a send attempt. It can link zero or more findings.
 
+Each [finding revision](../scripts/README.md#finding-revisions) names a predecessor by session and observation ID. Links only go forward within a PR and cannot split or join chains. The first observation identifies the problem and the latest supplies its current evidence. A previous approval stays attached to the versions and wording it covered. Revising one member makes the entire draft ineligible for delivery. A new session keeps earlier sessions and posted comments intact.
+
 `feedback.py` evaluates [comment usefulness](../scripts/README.md#first-report) independently of permission to draft. It saves private records under `.review-state/feedback/` keyed by their contents. A PR assessment binds the claim, revisions, discussion and observed results to the review session when one exists. A [brief](../scripts/README.md#before-writing) binds that assessment or issue destination to the evidence, policy, reader, decision and next step.
 
 Preview and preparation check the records before replay or delivery work. Wording can change under the same brief. When saving a PR draft, `ReviewStore` derives each brief reference from the checked inputs. Managed reviews can only register new observations in the technical format. Older records retain their original approval and reconciliation data.
@@ -116,7 +118,9 @@ Codex retrieves the tagged checkout and summarizes the release notes. The [setup
 
 Activation shares the case writer's lock. It reads the current registry again after the external checks. A writer from an older core must reload the workspace after a switch. If no data changes, activation replaces only the settings file in one operation. Existing lists must agree with the registry.
 
-The supported case format is schema 3 with workflow 2.2, 2.3 or 2.4. New registries use 2.4. The first supplement moves an older registry to 2.4 and appends observations to the review slice without rewriting the accepted result. The only migration currently needed makes an absent writer generation explicit as zero. The migration compares the complete record with that single permitted change, verifies byte-exact private backups and marks the operation pending before changing live data. A failed switch restores the previous pair. After a process interruption, the pending marker blocks ordinary use until `recover` restores the pair. Recovery stops if a file no longer matches either recorded version. Unknown formats require a tested migration before activation.
+The supported case format is schema 3 with workflow 2.2 through 2.5. New registries use 2.5. Runtime supplements need at least 2.4. The first finding revision advances an older registry to 2.5 so earlier tools cannot silently count its versions as separate problems. Reading existing data does not add links.
+
+The only migration currently needed makes an absent writer generation explicit as zero. The migration compares the complete record with that single permitted change, verifies byte-exact private backups and marks the operation pending before changing live data. A failed switch restores the previous pair. After a process interruption, the pending marker blocks ordinary use until `recover` restores the pair. Recovery stops if a file no longer matches either recorded version. Unknown formats require a tested migration before activation.
 
 ## Transition from the original workflow
 

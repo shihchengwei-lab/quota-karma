@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 
+from adoption import review_adopted
 from case_views import project_case, render_views
 from review_session import LIFECYCLE_FIELDS, ReviewStore, empty_registry, load_registry
 from workspace import Workspace
@@ -36,6 +37,7 @@ def statistics(data: dict) -> dict:
     total, posted = len(included), len(comments)
     confirmed = sum(life["technical_result"] == "confirmed" for life in comments)
     acted = sum(life["author_action"] in {"reproduced", "acted", "fixed"} for life in comments)
+    adopted = sum(review_adopted(life["author_action"], life["fix_status"]) for life in comments)
     states = Counter(c["review_completion"]["state"] for c in included)
 
     def pct(count, denominator):
@@ -44,11 +46,15 @@ def statistics(data: dict) -> dict:
     return {
         "as_of": datetime.now(timezone.utc).isoformat(),
         "included": total, "completed": states["completed"], "legacy_unknown": states["legacy_unknown"],
+        "technical_findings": sum(c["technical_findings"] for c in included),
+        "confirmed_observations": sum(c["confirmed_observations"] for c in included),
         "reviews_with_recorded_findings": sum(bool(c["technical_findings"]) for c in included),
         "reviews_with_confirmed_observations": sum(bool(c["confirmed_observations"]) for c in included),
         "commented": posted, "no_comment": total - posted, "no_comment_percent": pct(total - posted, total),
         "technical_confirmed": confirmed, "technical_confirmation_percent": pct(confirmed, posted),
         "author_acted": acted, "author_action_percent": pct(acted, posted),
+        "author_reproduced_only": sum(life["author_action"] == "reproduced" for life in comments),
+        "author_adopted": adopted, "author_adoption_percent": pct(adopted, posted),
         "fix_verified": sum(life["fix_status"] == "verified" for life in comments),
     }
 
@@ -61,6 +67,11 @@ def main(argv=None) -> int:
     commands.add_parser("check", help="Verify the case registry and generated views.")
     commands.add_parser("refresh", help="Restore the generated views from the registry.")
     commands.add_parser("stats", help="Calculate the current aggregate snapshot.")
+    link = commands.add_parser("link-revision", help="Link two recorded versions in a completed review.")
+    link.add_argument("pr")
+    for field in ("session", "previous", "current", "basis"):
+        link.add_argument("--" + field, required=True)
+    link.add_argument("--previous-session", help="Session of the earlier observation, if different.")
     update = commands.add_parser("update-lifecycle")
     update.add_argument("pr")
     for field, choices in LIFECYCLE_FIELDS.items():
@@ -68,7 +79,10 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         ws = initialize(args.workspace) if args.action == "init" else Workspace.open(args.workspace)
-        if args.action == "update-lifecycle":
+        if args.action == "link-revision":
+            result = ReviewStore(ws).link_revision(args.pr, args.session, args.previous, args.current,
+                                                   args.basis, args.previous_session)
+        elif args.action == "update-lifecycle":
             result = ReviewStore(ws).update_lifecycle(
                 args.pr, **{field: getattr(args, field) for field in LIFECYCLE_FIELDS}
             )
