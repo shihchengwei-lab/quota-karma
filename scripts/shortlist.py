@@ -12,6 +12,7 @@ from adoption import DEFAULT, compare, instant
 from case_views import finding_groups
 from planning import plan
 from response_sample import sample
+from review_session import load_registry
 from workspace import Workspace
 from workload import target
 
@@ -151,7 +152,7 @@ def cooperation_history(cases, records, cutoff):
 
 def run(ws, batch, fetch):
     config = settings(ws)
-    cases = ws.read_json("review-cases.json")["cases"]
+    cases = load_registry(ws)["cases"]
     mode = batch.get("mode", "both")
     paired = mode == "both"
     if paired:

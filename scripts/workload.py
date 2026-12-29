@@ -3,6 +3,7 @@
 import re
 
 from case_views import pending_publications, project_case, public_comments
+from follow_up import tracking
 from finding_evidence import required_text
 from review_session import normalize_pr_url
 
@@ -85,7 +86,7 @@ def project_load(cases, queues, candidate):
             continue
         if url == f"{repo}/pull/{number}" and reviewed(case):
             result["prior_review"] = {"url": url, "tracking": project_case(case)["tracking_state"]}
-        if (case.get("lifecycle") or {}).get("next_action") != "none":
+        if not case.get("lifecycle") or tracking(case["lifecycle"]) != "archived":
             continue
         comments = [{"url": item["url"], "recorded_at": item.get("recorded_at")}
                     for item in public_comments(case)]

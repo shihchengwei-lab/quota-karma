@@ -78,6 +78,8 @@ Version 0.7.0 preserves existing review history. For a new PR draft, use the [fi
 
 Version 0.6.0 adds a [pre-spend value assessment](../scripts/README.md#pre-spend-review-value). Existing history needs no rewrite. Review shortlist items and new authorizations need `review_value`; before a future attempt, including one in an existing session, read `value-context` and register a current `assess-value` judgment. Missing or stale assessments block spending without consuming an attempt.
 
+During an update, older `confirmed` follow-up labels can trigger a [backed-up registry conversion](architecture.md#updates-and-recovery). Check the recorded next actor and technical result if validation reports a conflict. Preserve the original until you can resolve it from the evidence.
+
 Refresh your [private commitments list](../scripts/README.md#plan-the-next-step-offline) before selecting a PR. If you have no list, screening and review startup still work with a warning. Planning requires the list.
 
 1. Use `check-update` from the active core. Proceed only for `available`. Read the release notes from the installed repository, explain important changes, compatibility and any migration. Never update arc9 as a side effect.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import follow_up
 from workspace import Workspace
 
 VIEW_NAMES = {
@@ -139,8 +140,9 @@ def project_case(case: dict[str, Any]) -> dict[str, Any]:
     comments = public_comments(case)
     lifecycle = case.get("lifecycle")
     if lifecycle:
-        outcome = lifecycle["outcome"]
-        tracking = "archived" if lifecycle["next_action"] == "none" else "tracking"
+        projected["lifecycle"] = follow_up.project(lifecycle)
+        outcome = projected["lifecycle"]["outcome"]
+        tracking = follow_up.tracking(lifecycle)
     elif case.get("legacy_projection"):
         outcome = case["legacy_projection"].get("outcome", "no_comment")
         tracking = case["legacy_projection"].get("tracking_state", "no_comment")

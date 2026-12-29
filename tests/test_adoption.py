@@ -303,10 +303,18 @@ class AdoptionTests(unittest.TestCase):
                         cost="check", benefit="verify", simplest="check")
             batch = dict(viewer="me", mode="review", items=[item])
             item["review_value"] = value(url, "a" * 40, "b" * 40)
-            with patch("shortlist.eligible", return_value=([item], [])), patch.object(
-                    ws, "read_json", side_effect=[{"cases":[dict(pr_url=ROOT+"pull/5",
-                         lifecycle=dict(author_action="fixed"))]}, []]):
+            ledger = ws.read_json("review-cases.json")
+            previous = ROOT+"pull/5"
+            ledger["cases"].append(dict(
+                pr_url=previous, review=dict(kind="legacy_unknown"),
+                legacy_public_comments=[dict(url=previous+"#issuecomment-8")],
+                lifecycle=dict(author_action="fixed", fix_status="committed", technical_result="confirmed",
+                               pr_responsibility="accepted", next_action="none", outcome="closed")))
+            with patch.object(ws, "read_json", side_effect=[ledger, [], dict(pr=url, policy=policy)]):
                 self.assertEqual(run(ws, batch, False)["order"][0]["partnership"], "positive")
+            ledger["cases"][0]["lifecycle"]["outcome"] = "pending"
+            with patch.object(ws, "read_json", return_value=ledger), self.assertRaisesRegex(ValueError, "Conflicting"):
+                run(ws, batch, False)
             self.assertEqual(run(ws, batch, False)["order"][0]["partnership"], "new")
 
     def test_no_worthwhile_finalist_stops_before_response_lookup(self):

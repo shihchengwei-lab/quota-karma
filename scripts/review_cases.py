@@ -10,7 +10,8 @@ from pathlib import Path
 
 from adoption import review_adopted
 from case_views import project_case, render_views
-from review_session import LIFECYCLE_FIELDS, ReviewStore, empty_registry, load_registry
+from follow_up import FIELDS
+from review_session import ReviewStore, empty_registry, load_registry
 from workspace import Workspace
 
 
@@ -74,8 +75,9 @@ def main(argv=None) -> int:
     link.add_argument("--previous-session", help="Session of the earlier observation, if different.")
     update = commands.add_parser("update-lifecycle")
     update.add_argument("pr")
-    for field, choices in LIFECYCLE_FIELDS.items():
-        update.add_argument("--" + field.replace("_", "-"), required=True, choices=sorted(choices))
+    for field, choices in FIELDS.items():
+        update.add_argument("--" + field.replace("_", "-"), choices=sorted(choices))
+    update.add_argument("--outcome", choices=("closed", "pending"), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
         ws = initialize(args.workspace) if args.action == "init" else Workspace.open(args.workspace)
@@ -84,7 +86,8 @@ def main(argv=None) -> int:
                                                    args.basis, args.previous_session)
         elif args.action == "update-lifecycle":
             result = ReviewStore(ws).update_lifecycle(
-                args.pr, **{field: getattr(args, field) for field in LIFECYCLE_FIELDS}
+                args.pr, **{field: getattr(args, field) for field in (*FIELDS, "outcome")
+                            if getattr(args, field) is not None}
             )
         elif args.action == "stats":
             result = statistics(load_registry(ws))

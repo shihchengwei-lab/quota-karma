@@ -120,7 +120,9 @@ Activation shares the case writer's lock. It reads the current registry again af
 
 The supported case format is schema 3 with workflow 2.2 through 2.5. New registries use 2.5. Runtime supplements need at least 2.4. The first finding revision advances an older registry to 2.5 so earlier tools cannot silently count its versions as separate problems. Reading existing data does not add links.
 
-The only migration currently needed makes an absent writer generation explicit as zero. The migration compares the complete record with that single permitted change, verifies byte-exact private backups and marks the operation pending before changing live data. A failed switch restores the previous pair. After a process interruption, the pending marker blocks ordinary use until `recover` restores the pair. Recovery stops if a file no longer matches either recorded version. Unknown formats require a tested migration before activation.
+Migration supplies a missing writer generation as zero and regenerates the [follow-up outcome](../scripts/README.md#follow-up-responsibility) for older records marked `confirmed` only when the technical result already confirms it. It validates the new projection and compares every other field, including responsibility and evidence. Conflicting records block the update. Compatible files stay byte-for-byte intact.
+
+Before changing live data, the updater verifies byte-exact private backups and marks the operation pending. A failed switch restores the previous pair. After a process interruption, the pending marker blocks ordinary use until `recover` restores the pair. Recovery stops if a file no longer matches either recorded version. Unknown formats require a tested migration before activation.
 
 ## Transition from the original workflow
 

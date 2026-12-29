@@ -6,6 +6,12 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.10.0 · Track public reviews by who acts next
+
+Set `--next-action` to `author_or_maintainer`, `reviewer` or `none`. The [follow-up rules](../scripts/README.md#follow-up-responsibility) now derive the tracking list and outcome from that choice. A completed review can still await a reply. Closing follow-up preserves technical confirmation, author action and fix verification. An explicit conflicting outcome is rejected.
+
+The [updater](setup.md#user-requested-update) backs up the original registry and settings before converting legacy `confirmed` outcomes. It requires existing technical confirmation and checks that the next actor and all other case facts survive. Conflicts stop the update for inspection. Compatible registries stay unchanged. No new dependency is required.
+
 ## v0.9.1 · Apply the same AI policy checks in every search mode
 
 Previously, a submission-only search or an individual plan could accept a proposal that a combined search deferred. [Planning and shortlisting](../scripts/README.md#compare-a-shortlist) now defer new issue-backed submissions before response sampling when AI submission permission is missing, unknown or blocked. For older assessments, check the project rules and record `policy.submit` as `allowed` or checked `silent` when applicable.

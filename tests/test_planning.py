@@ -174,7 +174,7 @@ class PlanningTests(unittest.TestCase):
         case = {"pr_url": url, "review": {"kind": "legacy_unknown"},
                 "legacy_public_comments": [{"url": url + "#issuecomment-1", "recorded_at": "2026-12-20"},
                                            {"url": url + "#issuecomment-2"}],
-                "lifecycle": {"next_action": "none", "outcome": "pending",
+                "lifecycle": {"next_action": "none", "outcome": "closed",
                               "author_action": "acknowledged", "fix_status": "proposed"}}
         other = dict(case, pr_url=url.replace("project", "other"))
         result = plan([case, other], [], self.proposal())
@@ -185,7 +185,7 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual("acknowledged", history["author_action"])
         self.assertEqual("proposed", history["fix_status"])
         self.assertEqual(["2026-12-20", None], [c["recorded_at"] for c in history["comments"]])
-        case["lifecycle"]["next_action"] = "author_or_maintainer"
+        case["lifecycle"].update(next_action="author_or_maintainer", outcome="pending")
         reopened = plan([case], [], self.proposal())
         self.assertEqual([], reopened["archived_contacts"])
         self.assertEqual(1, reopened["waiting_prs"])

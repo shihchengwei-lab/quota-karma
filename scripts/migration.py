@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from uuid import uuid4
 
+import follow_up
 from case_views import render_views
 from releases import installed, reviewing, version
 from review_session import validate_registry
@@ -15,35 +16,40 @@ from workspace import (CORE, PENDING, REGISTRY, SETTINGS, as_json, inside, parse
                        read_settings, registry_lock, separate_root, write_file)
 
 
-def _registry(contents: bytes) -> dict:
+def _registry(contents: bytes, *, reading_history=False) -> dict:
     data = json.loads(contents.decode("utf-8-sig"))
-    issues = validate_registry(data)
+    issues = validate_registry(data, reading_history=reading_history)
     if issues:
         raise ValueError(f"Cannot update this registry. {issues[0]['field']} {issues[0]['message']}")
     return data
 
 
 def _migrate(data: dict) -> dict:
-    # The only implicit field in supported schema 3 is the writer generation.
-    # Never guess how to interpret cases from other workflow or schema versions.
     data.setdefault("generation", 0)
+    for case in data["cases"]:
+        if case.get("lifecycle") is not None:
+            case["lifecycle"] = follow_up.project(case["lifecycle"])
     return data
 
 
 def _compatible_copy(original: bytes) -> tuple[dict, bytes]:
-    data = _registry(original)
+    data = _registry(original, reading_history=True)
     if reviewing(data):
         raise ValueError("Review in progress. Defer the update.")
-    if "generation" in data:
+    if "generation" in data and not any(
+            (case.get("lifecycle") or {}).get("outcome") == "confirmed" for case in data["cases"]):
         return data, original
     migrated = _migrate(json.loads(original.decode("utf-8-sig")))
     candidate = as_json(migrated).encode()
     checked = _registry(candidate)
     # Compare every historical and unknown field, including types, order of cases,
-    # pending work, references and approvals. Only the documented default may differ.
-    expected = dict(data)
-    expected.setdefault("generation", 0)
-    if as_json(checked) != as_json(expected):
+    # pending work, references and approvals. Strict validation already checked
+    # the generated outcome. Ignore only that projection and the missing default.
+    data.setdefault("generation", 0)
+    for old, new in zip(data["cases"], checked["cases"]):
+        if old.get("lifecycle") and new.get("lifecycle"):
+            old["lifecycle"]["outcome"] = new["lifecycle"]["outcome"]
+    if as_json(checked) != as_json(data):
         raise ValueError("Migration changed case history or workspace metadata.")
     return checked, candidate
 
@@ -62,7 +68,7 @@ def _source_release(root: Path, settings: dict) -> dict:
 def update_source(root: Path) -> dict:
     root = separate_root(root, CORE.parent)
     release = _source_release(root, read_settings(root))
-    if reviewing(_registry(inside(root, REGISTRY).read_bytes())):
+    if reviewing(_registry(inside(root, REGISTRY).read_bytes(), reading_history=True)):
         raise ValueError("Review in progress. Defer the update.")
     return release
 

@@ -453,6 +453,23 @@ class InstallationTests(unittest.TestCase):
                 self.assertEqual(content, ws.path(name).read_bytes())
         self.assertFalse(ws.path(PENDING).exists())
 
+    def test_follow_up_only_migration_backs_up_and_preserves_confirmation(self):
+        ws = self.legacy()
+        ledger = load_registry(ws)
+        ledger["generation"] = 17
+        life = ledger["cases"][0]["lifecycle"]
+        life.update(next_action="none", outcome="confirmed", technical_result="confirmed")
+        original = as_json(ledger).encode()
+        ws.registry.write_bytes(original)
+        ReviewStore(ws).refresh_views()
+        result = self.update()
+        self.assertEqual(original, (Path(result["backup"]) / REGISTRY).read_bytes())
+        life["outcome"] = "closed"
+        with using(self.new):
+            new = Workspace.open(self.root)
+            self.assertEqual(ledger, json.loads(new.registry.read_bytes()))
+            self.assertFalse(check_views(new, load_registry(new)))
+
     def test_reject_changed_history_even_if_it_still_validates(self):
         self.legacy()
         before = snapshot(self.root)

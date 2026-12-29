@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import disclosure
+import follow_up
 from workspace import Workspace, REGISTRY, as_json
 from case_views import (_review_sessions, _session, public_comments, check_view_targets,
                         formal_comments, pending_publications, private_referral_only, refresh_views,
@@ -35,14 +36,6 @@ OPEN_FINDING_STATES = frozenset({
     "open", "prepared", "approved", "publication_unknown",
     "legacy_prepared_unapproved", "legacy_publication_unknown",
 })
-LIFECYCLE_FIELDS = {
-    "technical_result": frozenset({"confirmed", "refuted", "unknown"}),
-    "pr_responsibility": frozenset({"accepted", "disputed", "unknown", "not_applicable"}),
-    "author_action": frozenset({"none", "acknowledged", "reproduced", "acted", "fixed", "unknown"}),
-    "fix_status": frozenset({"none", "proposed", "committed", "merged", "verified", "unknown", "not_applicable"}),
-    "next_action": frozenset({"author_or_maintainer", "reviewer", "none"}),
-    "outcome": frozenset({"pending", "confirmed", "closed"}),
-}
 
 
 def canonical(value: Any) -> bytes:
@@ -252,13 +245,6 @@ def _matches_report(finding: dict, report: dict, url: str, session: dict) -> boo
     return digest(report) == finding["report_digest"]
 
 
-def _ensure_follow_up(case: dict) -> None:
-    case["lifecycle"] = case.get("lifecycle") or {
-        "technical_result": "unknown", "pr_responsibility": "unknown", "author_action": "none",
-        "fix_status": "none", "next_action": "author_or_maintainer", "outcome": "pending",
-    }
-
-
 def _check_attempt(session: dict, bundle_id: str, result_digest: str) -> None:
     if "authorization" not in session:
         return
@@ -370,8 +356,10 @@ def _stop_view(status: dict) -> dict | None:
 
 
 def _read_facts(data: dict) -> dict:
-    """Remove validated v2.2 projections before giving records to the writer."""
+    """Remove validated projections before giving records to the writer."""
     for case in data["cases"]:
+        if case.get("lifecycle") is not None:
+            del case["lifecycle"]["outcome"]
         if _review_sessions(case):
             case.pop("stop", None)
         for session in _review_sessions(case):
@@ -719,7 +707,7 @@ def _validate_manual_comments(case: dict) -> None:
         raise ValueError("Manual comment links do not match the reviewer-handled findings")
 
 
-def validate_registry(data: Any) -> list[dict[str, str]]:
+def validate_registry(data: Any, *, reading_history=False) -> list[dict[str, str]]:
     if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION \
             or data.get("workflow_version") not in {"2.2", "2.3", "2.4", WORKFLOW_VERSION}:
         return [{"field": "schema_version", "message": "Expected registry schema 3 and workflow 2.2 through 2.5"}]
@@ -794,10 +782,11 @@ def validate_registry(data: Any) -> list[dict[str, str]]:
         lifecycle = case.get("lifecycle")
         if bool(comments) != (lifecycle is not None):
             issues.append({"field": f"{prefix}.lifecycle", "message": "Only cases with public comments have follow-up records"})
-        if isinstance(lifecycle, dict):
-            for field, allowed in LIFECYCLE_FIELDS.items():
-                if lifecycle.get(field) not in allowed:
-                    issues.append({"field": f"{prefix}.lifecycle.{field}", "message": "Invalid value"})
+        if lifecycle is not None:
+            try:
+                follow_up.validate(lifecycle, reading_history=reading_history)
+            except ValueError as exc:
+                issues.append({"field": f"{prefix}.lifecycle", "message": str(exc)})
         if kind == "screened_out":
             stop = case.get("stop") or {}
             if stop.get("stage") not in {"screen", "dedup"} or not str(stop.get("reason", "")).strip():
@@ -812,7 +801,7 @@ def empty_registry() -> dict:
 
 def load_registry(workspace: Workspace) -> dict:
     data = workspace.read_json(REGISTRY)
-    issues = validate_registry(data)
+    issues = validate_registry(data, reading_history=True)
     if issues:
         raise ValueError("Invalid registry: " + "; ".join(f"{x['field']} {x['message']}" for x in issues))
     return data
@@ -834,6 +823,8 @@ class ReviewStore:
     @staticmethod
     def _case_view(case: dict) -> dict:
         view = deepcopy(case)
+        if view.get("lifecycle") is not None:
+            view["lifecycle"] = follow_up.project(view["lifecycle"])
         for session in _review_sessions(view):
             _materialize(session)
         if _review_sessions(view):
@@ -1457,7 +1448,7 @@ class ReviewStore:
             state.update(kind="legacy_published", publication=publication, legacy_attempt=state.pop("attempt"))
         else:
             state.update(kind="published", publication=publication)
-        _ensure_follow_up(case)
+        case["lifecycle"] = follow_up.after_comment(case.get("lifecycle"))
         if session["id"] == case["review"].get("current_session_id"):
             _maybe_complete(case)
         self.save()
@@ -1483,7 +1474,7 @@ class ReviewStore:
             if close and case["lifecycle"]["next_action"] != "none":
                 if session["status"]["kind"] != "completed":
                     raise ValueError("Finish remaining review work before archiving")
-                self.update_lifecycle(pr_url, next_action="none", outcome="closed")
+                self.update_lifecycle(pr_url, next_action="none")
             return deepcopy(existing)
 
         now = datetime.now(timezone.utc).isoformat()
@@ -1504,11 +1495,7 @@ class ReviewStore:
                   "discussion_digest": discussion_digest, "session_id": session["id"], "finding_ids": ids}
         session.setdefault("comments", []).append(record)
         _maybe_complete(case, at=now)
-        _ensure_follow_up(case)
-        if close:
-            case["lifecycle"].update(next_action="none", outcome="closed")
-        elif case["lifecycle"]["next_action"] == "none":
-            case["lifecycle"].update(next_action="author_or_maintainer", outcome="pending")
+        case["lifecycle"] = follow_up.after_comment(case.get("lifecycle"), close=close)
         self.save()
         return record
 
@@ -1572,14 +1559,12 @@ class ReviewStore:
         case = self._case(pr_url)
         if case is None or not public_comments(case):
             raise ValueError("No case with a public comment")
-        lifecycle = dict(case.get("lifecycle") or {})
-        lifecycle.update(changes)
-        for field, allowed in LIFECYCLE_FIELDS.items():
-            if lifecycle.get(field) not in allowed:
-                raise ValueError(f"Invalid lifecycle.{field}")
-        if (lifecycle["next_action"] == "none" or lifecycle["outcome"] == "closed") and _review_sessions(case):
+        lifecycle = follow_up.change(case["lifecycle"], changes)
+        if follow_up.tracking(lifecycle) == "archived" and _review_sessions(case):
+            if pending_publications(case):
+                raise ValueError("Reconcile the pending publication before archiving")
             if self._current(pr_url)["status"]["kind"] == "reviewing":
                 raise ValueError("Finish remaining review work before archiving")
         case["lifecycle"] = lifecycle
         self.save()
-        return lifecycle
+        return follow_up.project(lifecycle)

@@ -862,7 +862,9 @@ class WorkflowTest(unittest.TestCase):
         changed["cases"][0]["review"]["sessions"][0]["status"]["kind"] = "user_stopped"
         self.assertTrue(validate_registry(changed))
         self.assertIn(url, self.ws.path("PR-review-log.md").read_text(encoding="utf-8"))
-        ReviewStore(self.ws).update_lifecycle(PR, next_action="none", outcome="closed")
+        closed = ReviewStore(self.ws).update_lifecycle(PR, next_action="none")
+        self.assertEqual("closed", closed["outcome"])
+        self.assertEqual("completed", ReviewStore(self.ws).current(PR)["status"]["kind"])
         self.assertIn(url, self.ws.path("PR-review-archive.md").read_text(encoding="utf-8"))
         self.assertNotIn(url, self.ws.path("PR-review-log.md").read_text(encoding="utf-8"))
 

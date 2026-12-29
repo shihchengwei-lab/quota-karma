@@ -29,7 +29,13 @@ Open the resulting directory in Codex. It contains an instruction file pointing 
 
 Other file arguments resolve inside the named workspace regardless of the current directory. Run scripts using their absolute core paths when working elsewhere. The program writes no cases to the checkout. Keep shell transcripts and any redirected output private too.
 
-`review_cases.py refresh` rebuilds lists from the registry after an interrupted update. Handwritten views are never replaced. `update-lifecycle` records follow-up facts for a PR with a verified public comment. See `--help` for the accepted values. The statistics command emits only counts, percentages and the snapshot time.
+`review_cases.py refresh` rebuilds lists from the registry after an interrupted update. Handwritten views are never replaced. The statistics command emits only counts, percentages and the snapshot time.
+
+### Follow-up responsibility
+
+For a PR with a verified public comment, use `review_cases.py --workspace WORKSPACE update-lifecycle PR --next-action none` when no work remains. Use `author_or_maintainer` to wait or `reviewer` when you owe a response. Update only the facts that changed. See `--help` for the other fields.
+
+The next actor determines both the list and the compatibility field `outcome`. No actor means archived and `closed`. Either actor means tracked and `pending`. An older command may supply a matching outcome as a consistency check. Technical confirmation, author action, fix verification and review completion are separate. A new public comment reopens archived follow-up unless explicitly closed. Recording the same comment again leaves responsibility unchanged unless you explicitly close it.
 
 ## Before reading diffs
 
