@@ -6,7 +6,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from planning import plan
+from planning import issue_demand, plan
+from adoption import instant
 from pr_workflow import parser, run
 from review_cases import initialize
 
@@ -37,6 +38,39 @@ class PlanningTests(unittest.TestCase):
         if "policy" not in changes:
             args.policy = Path("pr.json" if "/pull/" in args.candidate else "issue.json")
         return args
+
+    def test_demand_window_and_evidence_quality(self):
+        now = instant("2026-12-30T00:00:00Z")
+        old = "2025-12-30T00:00:00Z"
+        signal = dict(kind="user_impact", author={"login": "reader", "__typename": "User"},
+                      createdAt="2025-12-30T00:00:01Z", url=NEW+"#issuecomment-2",
+                      basis="Downstream exports still lose rows")
+        def decision(**change):
+            data = dict(createdAt=old, signals=[dict(signal, **change)])
+            return issue_demand(dict(demand=data), 365, now)[0]
+        self.assertEqual(decision(), "consider")
+        for change in [dict(basis=" "), dict(url=""), dict(author={}), dict(createdAt="undated")]:
+            with self.subTest(change=change):
+                self.assertEqual(decision(**change), "clarify")
+        for change in [dict(kind="technical_gap"), dict(kind="volunteer"),
+                       dict(createdAt=old), dict(createdAt="2027-01-01T00:00:00Z"),
+                       dict(author={"login":"triage", "__typename":"Bot"}),
+                       dict(author={"login":"test-bot", "__typename":"User"})]:
+            with self.subTest(change=change):
+                self.assertEqual(decision(**change), "skip")
+        self.assertEqual(issue_demand({}, 365, now, signal["createdAt"])[0], "consider")
+        mismatch = dict(demand=dict(createdAt=signal["createdAt"]))
+        self.assertEqual(issue_demand(mismatch, 365, now, old)[0], "clarify")
+
+    def test_direct_plan_uses_strategy_and_keeps_prior_requests(self):
+        self.ws.create_json("commitments.json", [])
+        self.ws.strategy.write_text('```adoption\n{"demand_days":365}\n```\n', encoding="utf8")
+        self.assertEqual(run(self.proposal())["decision"], "clarify")
+        self.ws.create_json("old", dict(ASSESSMENT, demand=dict(createdAt="2001-01-01T00:00:00Z", signals=[])))
+        self.assertEqual(run(self.proposal(policy="old"))["decision"], "skip")
+        self.assertEqual(run(self.proposal(candidate=REPO+"pull/99"))["decision"], "consider")
+        task = dict(url=NEW, state="requested", task="Answer the existing question")
+        self.assertEqual(plan([], [task], self.proposal(), demand_days=365)["decision"], "follow_up")
 
     def test_issue_plan_requires_submission_evidence_for_new_work_only(self):
         for policy in (POLICY, dict(POLICY, submit="blocked")):

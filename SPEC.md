@@ -4,7 +4,7 @@
 <a name="release-acceptance"></a>
 <a name="release-materials"></a>
 
-**v0.14.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
+**v0.15.0** · [Review workflow](WORKFLOW.md) · [Product principles](PRINCIPLES.md) · [Release requirements](docs/release.md#release-acceptance)
 
 ## Scope
 
@@ -68,7 +68,7 @@ The agent judges the evidence; field validation cannot prove that a question is 
 
 Keep individual overrides private. Direct selection changes discovery only.
 
-For an unspecified contribution activity, explore both issue-backed submissions and reviews of other authors' PRs within the requested scope. Require evidence of each search, including the reason for an empty pool. A failed search is incomplete. Check demand, assignment, duplicates, applicable AI permissions, workload and contact limits independently. Rank each activity separately before comparing its strongest eligible candidate on expected benefit, adoption evidence, verification effort and follow-up burden. Response rates measure different events. Do not treat them as comparable adoption probabilities. No activity quota or automatic preference for reviews. Recommend one candidate with the tradeoff or explain why none qualifies. A specific activity or direct target keeps its own workflow.
+For an unspecified contribution activity, explore both issue-backed submissions and reviews of other authors' PRs within the requested scope. Require evidence of each search, including the reason for an empty pool. A failed search is incomplete. Check [current demand](#current-issue-demand), assignment, duplicates, applicable AI permissions, workload and contact limits independently. Rank each activity separately before comparing its strongest eligible candidate on expected benefit, adoption evidence, verification effort and follow-up burden. Response rates measure different events. Do not treat them as comparable adoption probabilities. No activity quota or automatic preference for reviews. Recommend one candidate with the tradeoff or explain why none qualifies. A specific activity or direct target keeps its own workflow.
 
 For automatic discovery, track each source and account for each candidate through the [exploration record](scripts/discovery.md#explore-before-ranking). Distinguish an incomplete search, missing evidence, work still in the queue, a reached cost limit, exhaustion of the searched scope and an evidence-backed lack of additional value. Empty ranking inputs alone establish none of these. Narrow any conclusion to the checks completed. Keep the eligibility rules unchanged for every search order.
 
@@ -89,6 +89,10 @@ Judge human engagement from comparable external submissions, including unanswere
 Apply the [counting rules](docs/statistics.md#counting-rules) and [scope of invitations](#contribution-planning). The private strategy decides whether cooperation affects ranking.
 
 When no candidate qualifies, explain why and stop. Users may adjust languages, domains, inclusions, exclusions, stars, size, change type, tooling, candidate count and ordering. Ship [general](strategies/default.md) and [opt-in high-leverage](strategies/high-leverage.md) discovery. Neither strategy uses P1/P2 labels or a risk matrix.
+
+### Current issue demand
+
+For new issue-backed work, separate the technical gap from current need. When the strategy sets a demand window, issues at least that old require a dated human request from a maintainer or a concrete report of current user impact within the window. Count the original event time. Labels, edits, bot activity, offers to work, old approval and a present-day demonstration of a missing feature alone do not renew demand. Clarify missing evidence. Skip a checked issue without a qualifying signal before sampling responses. A signal clears only this check. Preserve independent ownership, cost, compatibility and contact checks. Existing obligations and PR reviews are unaffected.
 
 ## One review, one authorization
 

@@ -6,6 +6,12 @@
 
 Check the [current product contract](../SPEC.md) against the [functional checks](#functional-acceptance) and the [release materials](#release-materials). The required five real PR reviews with the shared core were accepted on December 14, 2026. Do not repeat that trial for routine functional acceptance.
 
+## v0.15.0 · Check whether older issues still need help
+
+An optional [demand window](../scripts/planning.md#current-issue-demand) applies to both individual plans and shortlists. Before sampling response rates, the planner checks older issues for a recent maintainer request or a report of current user impact. Unchecked evidence prompts a clarification. A checked issue with no qualifying signal drops out of the shortlist.
+
+The [update from v0.14.0](setup.md#user-requested-update) requires no migration or new dependencies. Existing strategies keep their behavior unless they set `demand_days`. Older search snapshots may need the issue creation date in the candidate file. Review eligibility and existing obligations are unchanged.
+
 ## v0.14.0 · Broaden discovery and explain search coverage
 
 Discovery can rotate repositories and check PR authors and prior reviews in batches. The [exploration queue](../scripts/discovery.md#explore-before-ranking) keeps the original search positions and records which candidates still need evidence.

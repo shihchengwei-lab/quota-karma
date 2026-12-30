@@ -9,6 +9,7 @@ from value_fixture import value
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from adoption import DEFAULT, compare, cooperation, instant, partnership, responses
+from exploration import explore
 from review_cases import initialize
 from shortlist import cooperation_history, run
 
@@ -148,6 +149,34 @@ class AdoptionTests(unittest.TestCase):
             if mode == "review":
                 item["review_value"] = value(url, "a" * 40, "b" * 40)
         return ws, dict(viewer="me", pools=pools)
+
+    @patch("shortlist.sample", return_value=({"nodes":[]}, 1))
+    def test_old_issue_needs_demand_before_sampling_even_when_edited_today(self, sample):
+        ws, batch = self.paired()
+        ws.strategy.write_text('```adoption\n{"demand_days":365}\n```\n', encoding="utf8")
+        pool = batch["pools"]["submit"]
+        item = pool["items"][0]
+        url = item["candidate"]
+        ws.create_json("search", [dict(url=url, author=USER, createdAt="2020-01-01T00:00:00Z",
+                                      updatedAt=NOW.isoformat(), labels=[{"name": "help wanted"}])])
+        manifest = dict(viewer="me", pools=dict(submit=dict(inputs=["search"], complete=True)))
+        ws.create_json("snapshot", explore(ws, manifest, DEFAULT, NOW, set()))
+        pool["exploration"] = "snapshot"
+        assessment = ws.read_json("submit")
+        with patch("shortlist.datetime") as clock:
+            clock.now.return_value = NOW
+            self.assertEqual(run(ws, batch, False)["pools"]["submit"]["coverage"]["stop"], "missing_evidence")
+            ws.create_json("empty", dict(assessment, demand=dict(signals=[])))
+            item["policy"] = "empty"
+            result = run(ws, batch, False)
+            self.assertEqual(result["pools"]["submit"]["skipped"][0][1], "skip")
+            self.assertEqual(result["recommendation"], ROOT+"pull/12")
+            self.assertTrue(all(c.args[2] == "writer" for c in sample.call_args_list))
+            request = dict(kind="maintainer_request", createdAt=NOW.isoformat(), author=USER,
+                           url=url+"#issuecomment-2", basis="A maintainer reopened the call for help")
+            ws.create_json("renewed", dict(assessment, demand=dict(signals=[request])))
+            item.update(policy="renewed", value="high")
+            self.assertEqual(run(ws, batch, False)["recommendation"], url)
 
     @patch("shortlist.sample", return_value=({"nodes":[]}, 1))
     def test_dual_selection_preserves_both_orders_and_compares_only_winners(self, sample):

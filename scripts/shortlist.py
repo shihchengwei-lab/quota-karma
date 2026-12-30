@@ -1,7 +1,6 @@
 """Compare a short list after planning. No publishing or review execution."""
 import argparse
 import json
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,7 +8,7 @@ from types import SimpleNamespace
 import contact_limits
 import exploration
 import review_value
-from adoption import DEFAULT, compare, instant
+from adoption import compare, instant, settings
 from case_views import finding_groups
 from planning import plan
 from response_sample import sample
@@ -18,26 +17,15 @@ from workspace import Workspace
 from workload import target
 
 
-def settings(ws):
-    text = ws.strategy.read_text("utf-8-sig")
-    blocks = re.findall(r"^```adoption\n(.+?)\n```$", text, re.M | re.S)
-    if len(blocks) > 1 or (not blocks and "```adoption" in text):
-        raise ValueError("Expected one complete adoption policy")
-    config = {**DEFAULT, **(json.loads(blocks[0]) if blocks else {})}
-    if type(config["prefer_partnership"]) is not bool:
-        raise ValueError("prefer_partnership must be a boolean")
-    for mode in ("review", "submit"):
-        kinds = [k for group in config[mode] for k in group]
-        if len(kinds) != len(set(kinds)) or any(not group for group in config[mode]):
-            raise ValueError("Each contribution type needs a unique priority")
-    return config
-
-
-def eligible(ws, cases, entries, mode, items, config):
+def eligible(ws, cases, entries, mode, pool, config, cutoff):
     if mode not in ("review", "submit"):
         raise ValueError("Choose review or submit")
     passed, skipped, seen = [], [], set()
-    for row in items:
+    opened = {}
+    if mode == "submit" and config.get("demand_days") and pool.get("exploration") and pool["items"]:
+        snapshot = ws.read_json(pool["exploration"])["pools"][mode]
+        opened = {r["url"]: r.get("createdAt") for r in snapshot["rows"] if r["status"] == "pending"}
+    for row in pool["items"]:
         url = row["candidate"]
         key, kind = target(url)
         if key in seen:
@@ -51,7 +39,8 @@ def eligible(ws, cases, entries, mode, items, config):
             ("candidate", "capacity", "project", "impact", "cost", "benefit", "simplest", "extra")},
             direct=False)
         assessment = ws.read_json(row["policy"])
-        result = plan(cases, entries, args, assessment=assessment)
+        result = plan(cases, entries, args, assessment=assessment, cutoff=cutoff,
+                      demand_days=config.get("demand_days"), opened=opened.get(url))
         if (result["decision"] != "consider" or args.impact != "material"
                 or args.cost not in ("check", "change", "ongoing")):
             skipped.append([url, result["decision"], result["reasons"]])
@@ -178,7 +167,7 @@ def run(ws, batch, fetch):
     viewer = batch["viewer"]
     groups = {}
     for activity, pool in pools.items():
-        passed, skipped = eligible(ws, cases, entries, activity, pool["items"], config)
+        passed, skipped = eligible(ws, cases, entries, activity, pool, config, cutoff)
         if activity == "review" and any(row["author"].lower() == viewer.lower() for row in passed):
             raise ValueError("Only compare reviews of other authors")
         groups[activity] = (passed, skipped)

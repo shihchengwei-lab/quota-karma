@@ -1,5 +1,8 @@
 """Read-only triage. Existing requests never grant priority to a new proposal."""
 
+from datetime import datetime, timezone
+
+from adoption import human, instant
 from selection import Preferences, check_workflow
 from workload import check_waiting, commitments, project_load, target
 
@@ -54,7 +57,52 @@ def configure(cmd):
     cmd.add_argument("--extra", help="Evidence justifying the cost above the simplest alternative")
 
 
-def plan(cases, entries, args, preferences=Preferences(), assessment=None):
+def issue_demand(assessment, days, cutoff, opened=None):
+    """Evaluate classified demand, independently of technical evidence and activity timestamps."""
+    evidence = assessment.get("demand", {})
+    if not isinstance(evidence, dict):
+        raise ValueError("Expected an issue demand object")
+    created = evidence.get("createdAt")
+    if not (opened or created):
+        return "clarify", "Supply the issue creation time to check demand."
+    try:
+        start = instant(opened or created)
+        if start > cutoff or (created and instant(created) != start):
+            return "clarify", "Reconcile the issue creation time with discovery and the selection date."
+    except (AttributeError, TypeError, ValueError):
+        return "clarify", "Provide the original issue creation time with timezone."
+    if (cutoff - start).days < days:
+        return "consider", "Recent issue"
+    signals = evidence.get("signals")
+    if not isinstance(signals, list):
+        return "clarify", "Check recent user or maintainer demand for this older issue."
+    incomplete = False
+    for signal in signals:
+        if not isinstance(signal, dict):
+            raise ValueError("Expected a demand signal object")
+        if signal.get("kind") not in ("maintainer_request", "user_impact"):
+            continue
+        try:
+            at = instant(signal["createdAt"])
+        except (KeyError, AttributeError, TypeError, ValueError):
+            incomplete = True
+            continue
+        if not start <= at <= cutoff or (cutoff - at).days >= days:
+            continue
+        actor = signal.get("author")
+        if not isinstance(actor, dict) or not all(isinstance(v, str) and v.strip() for v in (
+                actor.get("login"), actor.get("__typename"), signal.get("url"), signal.get("basis"))):
+            incomplete = True
+            continue
+        if human(signal):
+            return "consider", signal["url"]
+    if incomplete:
+        return "clarify", "Verify the date, human author, source and basis of the demand signal."
+    return "skip", "No current demand within the configured window. A remaining gap alone is insufficient."
+
+
+def plan(cases, entries, args, preferences=Preferences(), assessment=None, *,
+         demand_days=None, cutoff=None, opened=None):
     queues = commitments(cases, entries)
     result = {"commitments": queues}
     if args.candidate is None:
@@ -83,7 +131,14 @@ def plan(cases, entries, args, preferences=Preferences(), assessment=None):
         reasons.append("Check outstanding decisions and recent contacts before adding project work.")
     if reasons:
         result["decision"] = "defer"
-    elif not (args.impact and args.cost and (args.benefit or "").strip() and (args.simplest or "").strip()):
+        return result
+    if candidate_kind == "issues" and demand_days is not None:
+        decision, reason = issue_demand(assessment, demand_days, cutoff or datetime.now(timezone.utc), opened)
+        if decision != "consider":
+            reasons.append(reason)
+            return dict(result, decision=decision)
+        result["demand_basis"] = reason
+    if not (args.impact and args.cost and (args.benefit or "").strip() and (args.simplest or "").strip()):
         result["decision"] = "clarify"
         reasons.append("Identify impact, cost, benefit and the cheapest useful check.")
     elif args.cost != "check" and (args.impact == "minor" or not (args.extra or "").strip()):

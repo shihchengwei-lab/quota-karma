@@ -1,4 +1,5 @@
 """Separate contribution and review evidence. Stable ties retain discovery order."""
+import json
 import re
 from datetime import datetime, timedelta, timezone
 from statistics import median
@@ -9,6 +10,24 @@ DEFAULT = {
     "minimum": 5, "exclude": [], "submit": [], "review": [],
     "prefer_partnership": False,
 }
+
+
+def settings(ws):
+    text = ws.strategy.read_text("utf-8-sig")
+    blocks = re.findall(r"^```adoption\n(.+?)\n```$", text, re.M | re.S)
+    if len(blocks) > 1 or (not blocks and "```adoption" in text):
+        raise ValueError("Expected one complete adoption policy")
+    config = {**DEFAULT, **(json.loads(blocks[0]) if blocks else {})}
+    if type(config["prefer_partnership"]) is not bool:
+        raise ValueError("prefer_partnership must be a boolean")
+    for mode in ("review", "submit"):
+        kinds = [k for group in config[mode] for k in group]
+        if len(kinds) != len(set(kinds)) or any(not group for group in config[mode]):
+            raise ValueError("Each contribution type needs a unique priority")
+    days = config.get("demand_days")
+    if "demand_days" in config and (type(days) is not int or days <= 0):
+        raise ValueError("demand_days must be a positive integer")
+    return config
 
 
 def instant(value):

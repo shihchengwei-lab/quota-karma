@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 
+import adoption
 import arc9_bridge
 import candidate_pages
 import compact_output
@@ -170,7 +171,8 @@ def run(args):
         assessment = ws.read_json(args.policy) if args.policy else None
         if action == "plan":
             result = planning.plan(store.data["cases"], ws.read_json("commitments.json"), args,
-                                   preferences(store, args), assessment)
+                                   preferences(store, args), assessment,
+                                   demand_days=adoption.settings(ws).get("demand_days") if args.candidate else None)
             if result.get("decision") == "consider":
                 reason = contact_limits.reason(ws, args.author, args.candidate)
                 if reason:

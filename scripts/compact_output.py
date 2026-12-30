@@ -81,7 +81,7 @@ def selection(ws, args, result):
     identity = digest(result)
     ws.create_json(result_path(args.action, identity), result)
     keys = ("candidate", "decision", "task", "pr", "valid", "author", "title", "base", "head",
-            "reasons", "warnings", "waiting_prs", "candidate_contact", "prior_review")
+            "reasons", "warnings", "demand_basis", "waiting_prs", "candidate_contact", "prior_review")
     summary = {"result_id": identity, **{k: result[k] for k in keys if k in result}}
     if "commitments" in result:
         summary["commitment_counts"] = {k: len(v) for k, v in result["commitments"].items()}

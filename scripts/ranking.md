@@ -10,7 +10,7 @@ Read each pool's `coverage`. A legacy input without a snapshot reports `coverage
 
 Each pool takes a `search` description with scope and evidence and an `items` array using the fields below. Add these fields to each item for the final comparison.
 
-For the candidate file, use [Candidate policy](planning.md#candidate-policy). For reviews include the [review value fields](session.md#review-value-fields).
+For the candidate file, use [Candidate policy](planning.md#candidate-policy) and [current issue demand](planning.md#current-issue-demand). For reviews include the [review value fields](session.md#review-value-fields).
 
 | Field | Strongest first |
 | --- | --- |

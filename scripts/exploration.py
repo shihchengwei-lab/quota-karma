@@ -59,6 +59,8 @@ def queue(items, mode, config, viewer, now, preferences, prior=(), visited=()):
         author = (item.get("author") or {}).get("login", "")
         row = dict(index=index, url=url, project=project, author=author, stage="search",
                    updated=item.get("updatedAt"))
+        if mode == "submit":
+            row["createdAt"] = item.get("createdAt")
         reason = None
         if kind != ("pull" if mode == "review" else "issues"):
             raise ValueError("Search returned the wrong activity")

@@ -46,6 +46,21 @@ Repeat `--policy SCOPE SOURCE` or `--background SCOPE SOURCE` per fact. Use a st
 
 The command checks the supplied files. The agent identifies applicable sources, checks for missing guidance and interprets the rules. Keep candidate decisions and live observations out of the notes.
 
+### Current issue demand
+
+The optional positive integer `demand_days` in the private `adoption` block enables [current demand screening](../SPEC.md#current-issue-demand) in both plan and shortlist. Omitting it preserves the previous workflow. Include `demand` alongside `issue` and `policy` in the candidate file. Use the issue's original creation time with timezone. New exploration snapshots supply it to shortlist automatically. A supplied time must agree.
+
+```json
+{"demand":{"createdAt":"2020-01-01T00:00:00Z","signals":[
+  {"kind":"user_impact","createdAt":"2026-12-01T00:00:00Z",
+   "author":{"__typename":"User","login":"reader"},
+   "url":"https://github.com/example/lib/issues/10#issuecomment-123",
+   "basis":"A downstream team still has to rewrite every export to avoid losing rows."}
+]}}
+```
+
+Read the original discussion and linked reports. Classify evidence as `user_impact` or `maintainer_request` only after verifying the author, role, relevance and concrete need. The tool checks structured evidence offline and cannot verify your interpretation. Use `signals: []` after checking and finding none. Omit signals when the check is outstanding. For the window use elapsed UTC days, including the cutoff and excluding the exact lower boundary.
+
 ### Candidate policy
 
 For new work, use [current project evidence](#project-evidence) to [classify the fit](../SPEC.md#ai-workflow-compatibility) for this candidate. Pass the same workspace file to `plan --candidate URL --policy FILE` and `screen URL --policy FILE`. Use `issue` instead of `pr` for issue planning. Copy the checked `policy` into the matching `session-start` authorization. The commands enforce that decision and check the candidate, evidence and permissions. They do not infer project rules from prose.
